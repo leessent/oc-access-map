@@ -665,6 +665,7 @@ input[type=search] { width: 100%; padding: 9px 10px; border-radius: 8px; border:
 .actions .btn.grow { flex: 1; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .hint { font-size: 0.85rem; color: var(--muted); }
+body.no-meas .meas, body.no-meas button.measure { display: none !important; }
 .pickbar { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 800;
   background: var(--accent); color: var(--accent-fg); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 0.9rem; box-shadow: 0 2px 10px rgba(0,0,0,0.2); white-space: nowrap; }
 .mapwrap { position: relative; min-height: 0; }
@@ -767,7 +768,7 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
     <header>
       <h1>Orange County Access Map <span class="pill" style="background:var(--accent);color:var(--accent-fg);vertical-align:middle;font-size:0.7rem">Beta</span></h1>
       <p class="sub">Sidewalk slopes and wheelchair routes for 34 Orange County cities, from La Habra and Seal Beach to San Clemente.</p>
-      <div class="note" id="beta-note" hidden style="margin-top:10px"><b>Beta.</b> Slopes here are estimates from public USGS lidar and elevation models, not yet checked on the ground. The map cannot see cross slope, curb ramp lips, broken pavement, construction or obstacles, and where OpenStreetMap has no sidewalk drawn it assumes one along the street. Check before you go and trust what you see on site.<div class="notebtns"><button type="button" id="beta-ok" onclick="this.closest('.note').hidden = true; try { localStorage.setItem('iam-beta', '1'); } catch (e) {}">Got it</button></div></div>
+      <div class="note" id="beta-note" hidden style="margin-top:10px"><b>Beta.</b> Slopes are estimates from USGS lidar, not yet checked on the ground. The map can't see curb ramps, cross slope, broken pavement, construction or obstacles, and assumes a sidewalk where none is mapped. Check before you go.<div class="notebtns" style="justify-content:flex-end;margin-top:6px"><button type="button" id="beta-ok" style="flex:0 0 auto;min-height:32px;padding:0 16px" onclick="this.closest('.note').hidden = true; try { localStorage.setItem('iam-beta', '1'); } catch (e) {}">Got it</button></div></div>
       <script>try { if (localStorage.getItem('iam-beta') !== '1') document.getElementById('beta-note').hidden = false; } catch (e) { document.getElementById('beta-note').hidden = false; }</script>
       <label class="f" for="village" style="margin-top:12px">Area
         <select id="village"></select>
@@ -1574,20 +1575,10 @@ function openView(target, msg) {   // target: a village, or a region id (string)
     { const note = $('area-note'), parts = [], btns = [];
       const cities = r => String(r.label || '').replace(/^All /, '');
       const regBtn = r => '<button type="button" class="go" data-region="' + esc(r.id) + '">Open ' + esc(r.name) + ' (about ' + r.mb + ' MB)</button>';
-      const NEWK = new Set(['anaheim', 'fullerton', 'placentia', 'yorbalinda', 'brea', 'lahabra', 'buenapark', 'stanton', 'cypress', 'lapalma', 'losalamitos', 'sealbeach', 'sanclemente', 'danapoint', 'sanjuancapistrano', 'ranchosantamargarita']);
       if (WHOLE && REGIONS.length > 1) {
         const others = REGIONS.filter(r => r.id !== RID);
         parts.push('This map shows the ' + esc(cities(REG)) + '. ' + others.map(r => 'The ' + esc(cities(r)) + ' are on ' + esc(r.name) + '.').join(' '));
         others.forEach(r => btns.push(regBtn(r)));
-      } else if (!WHOLE && VLIST.some(v => NEWK.has(v.kind)) && !VLIST.some(v => v.group === RID && NEWK.has(v.kind))) {
-        let seen = null; try { seen = localStorage.getItem('iam-new'); } catch (e) { seen = 'oc34'; }
-        if (seen !== 'oc34') {
-          const whole = REGIONS.find(r => VLIST.filter(v => NEWK.has(v.kind)).every(v => r.groups.includes(v.group)));
-          const big = whole && !isPhone();   // a phone is better off with one area at a time
-          parts.push('New: sixteen more cities, from La Habra and Seal Beach in the north to San Clemente in the south. Pick one in the Area menu' + (big ? ', or open ' + esc(whole.name) + ' with ' + esc(cities(whole)) + '.' : '.'));
-          if (big) btns.push(regBtn(whole));
-          btns.push('<button type="button" data-dismiss="1">Got it</button>');
-        }
       }
       if (WHOLE && isPhone()) {
         parts.push('This view is about ' + REG.mb + ' MB and can be slow on a phone.');
@@ -2519,7 +2510,7 @@ $('mdl').addEventListener('click', async () => {
 
 async function connect() {
   const c = window.claude;
-  if (!c || typeof c.use !== 'function') { setStatus('Open this map from its Claude link to save measurements. Tap any line to see its slope.'); return; }
+  if (!c || typeof c.use !== 'function') { document.body.classList.add('no-meas'); return; }   // outside Claude: nothing can be saved
   const [d, u, dl] = await Promise.all([c.use('db').catch(() => null), c.use('user').catch(() => null), c.use('downloads').catch(() => null)]);
   db = d; userCap = u; downloads = dl;
   $('mdl').hidden = !downloads;
