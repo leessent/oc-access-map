@@ -966,6 +966,7 @@ const isPhone = () => { try { return /Mobi|Android|iPhone|iPad/i.test(navigator.
   window.addEventListener('error', e => show(e.message || 'unknown error'));
   window.addEventListener('unhandledrejection', e => show((e.reason && e.reason.message) || String(e.reason))); }
 let RID = null, VSEL = null;   // data loaded, and the village picked in the Area menu
+let FIRST_WHOLE = false;   // a computer's first visit: the whole map, centered on central Orange County
 { let h = (location.hash || '').replace('#', ''); try { h = decodeURIComponent(h); } catch (e) { /* keep it as is */ }
   let saved = null; try { saved = localStorage.getItem('iam-view'); } catch (e) { saved = null; }
   const phone = isPhone();
@@ -978,6 +979,7 @@ let RID = null, VSEL = null;   // data loaded, and the village picked in the Are
     if (REGBY.has(saved)) RID = saved;
     else if (saved && saved.startsWith('v:') && VBYSLUG.has(saved.slice(2))) { VSEL = saved.slice(2); RID = VBYSLUG.get(VSEL).group; }
     else if (saved && GROUPS.some(g => g.id === +saved)) RID = +saved;
+    else if (!phone && REGIONS.length) { RID = REGIONS[0].id; FIRST_WHOLE = true; }
     else if (VLIST.length) { const v = villageAt(33.700, -117.745) || VLIST[0]; VSEL = v.slug; RID = v.group; }
     else RID = REGIONS[0].id;
   }
@@ -1200,7 +1202,7 @@ const FitCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() {
   div.querySelector('button').addEventListener('click', () => map.fitBounds(areaBounds(area), { padding: [10, 10] }));
   return div; } });
 new FitCtl().addTo(map);
-map.fitBounds(areaBounds(area), { padding: [10, 10] });
+if (FIRST_WHOLE && area === 'all') map.setView([33.675, -117.83], 12); else map.fitBounds(areaBounds(area), { padding: [10, 10] });
 
 // Each canvas covers the whole map and swallows clicks for the panes below it, so only the
 // network pane takes pointer events; the other panes are see-through to clicks.
