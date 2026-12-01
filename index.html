@@ -665,6 +665,7 @@ input[type=search] { width: 100%; padding: 9px 10px; border-radius: 8px; border:
 .actions .btn.grow { flex: 1; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .hint { font-size: 0.85rem; color: var(--muted); }
+.detctl button { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 1px 5px rgba(0,0,0,0.3); }
 body.no-meas .meas, body.no-meas button.measure { display: none !important; }
 .pickbar { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 800;
   background: var(--accent); color: var(--accent-fg); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 0.9rem; box-shadow: 0 2px 10px rgba(0,0,0,0.2); white-space: nowrap; }
@@ -966,7 +967,7 @@ const isPhone = () => { try { return /Mobi|Android|iPhone|iPad/i.test(navigator.
   window.addEventListener('error', e => show(e.message || 'unknown error'));
   window.addEventListener('unhandledrejection', e => show((e.reason && e.reason.message) || String(e.reason))); }
 let RID = null, VSEL = null;   // data loaded, and the village picked in the Area menu
-let FIRST_WHOLE = false;   // a computer's first visit: the whole map, centered on central Orange County
+let FIRST_OV = false;   // a first visit: the light Woodbury data, opened on all 34 cities with the overview image
 { let h = (location.hash || '').replace('#', ''); try { h = decodeURIComponent(h); } catch (e) { /* keep it as is */ }
   let saved = null; try { saved = localStorage.getItem('iam-view'); } catch (e) { saved = null; }
   const phone = isPhone();
@@ -979,8 +980,7 @@ let FIRST_WHOLE = false;   // a computer's first visit: the whole map, centered 
     if (REGBY.has(saved)) RID = saved;
     else if (saved && saved.startsWith('v:') && VBYSLUG.has(saved.slice(2))) { VSEL = saved.slice(2); RID = VBYSLUG.get(VSEL).group; }
     else if (saved && GROUPS.some(g => g.id === +saved)) RID = +saved;
-    else if (!phone && REGIONS.length) { RID = REGIONS[0].id; FIRST_WHOLE = true; }
-    else if (VLIST.length) { const v = villageAt(33.700, -117.745) || VLIST[0]; VSEL = v.slug; RID = v.group; }
+    else if (VLIST.length) { const v = villageAt(33.700, -117.745) || VLIST[0]; VSEL = v.slug; RID = v.group; FIRST_OV = true; }
     else RID = REGIONS[0].id;
   }
   if (!REGBY.has(RID) && (!VSEL || !VBYSLUG.has(VSEL) || VBYSLUG.get(VSEL).group !== RID)) { const g = GROUPS.find(x => x.id === RID); VSEL = g ? g.villages[0] : null; }
@@ -1202,11 +1202,11 @@ const FitCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() {
   div.querySelector('button').addEventListener('click', () => map.fitBounds(areaBounds(area), { padding: [10, 10] }));
   return div; } });
 new FitCtl().addTo(map);
-if (FIRST_WHOLE && area === 'all') map.setView([33.675, -117.83], 12); else map.fitBounds(areaBounds(area), { padding: [10, 10] });
+if (FIRST_OV) map.setView([33.675, -117.83], 12); else map.fitBounds(areaBounds(area), { padding: [10, 10] });
 
 // Each canvas covers the whole map and swallows clicks for the panes below it, so only the
 // network pane takes pointer events; the other panes are see-through to clicks.
-for (const [name, z, clickable] of [['context', 240, false], ['areas', 250, false], ['roads', 300, false], ['net', 400, true], ['outline', 420, false], ['route', 450, false], ['labels', 550, false]]) {
+for (const [name, z, clickable] of [['context', 240, false], ['areas', 250, false], ['roads', 300, false], ['ovl', 350, false], ['net', 400, true], ['outline', 420, false], ['route', 450, false], ['labels', 550, false]]) {
   const pane = map.createPane(name);
   pane.style.zIndex = z;
   if (!clickable) pane.style.pointerEvents = 'none';
@@ -1502,8 +1502,37 @@ function applyStyles() {
   ctxStyles();
   placeLabels();
   drawRoute();
+  ovSync(); detSync();
 }
 map.on('zoomend', applyStyles);
+/* overview: every city's slopes from one pre-drawn image (render_overview.cjs) under the loaded lines, at zoom
+   13.5 and below with the default limits and slope colors; closer in, a button loads the area in view */
+var ovl = null, detCtl = null;
+function ovSync() {
+  if (!ovl) return;
+  let on = false; try { on = !WHOLE && !SRC_MODE && Math.abs(netLimit - 0.083) < 1e-6 && map.getZoom() <= 13.5; } catch (e) { on = false; }
+  if (on && !map.hasLayer(ovl)) ovl.addTo(map); else if (!on && map.hasLayer(ovl)) ovl.remove();
+}
+fetch('data/overview.json').then(r => (r.ok ? r.json() : null)).then(j => {
+  if (!j || !j.bounds || WHOLE) return;
+  ovl = L.imageOverlay('data/overview.png', j.bounds, { pane: 'ovl', interactive: false });
+  ovSync();
+}).catch(() => { /* the overview is optional */ });
+const DetCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
+  const div = L.DomUtil.create('div', 'detctl'); div.hidden = true;
+  div.innerHTML = '<button type="button"></button>';
+  L.DomEvent.disableClickPropagation(div);
+  div.querySelector('button').addEventListener('click', () => { if (div._v) openView(div._v); });
+  return div; } });
+function detSync() {
+  if (!detCtl) return;
+  const div = detCtl.getContainer();
+  const c = map.getCenter(), v = !WHOLE && map.getZoom() >= 13 ? villageAt(c.lat, c.lng) : null;
+  const show = !!v && v.group !== RID;
+  div.hidden = !show;
+  if (show && div._v !== v) { div._v = v; div.querySelector('button').textContent = 'Show details for ' + v.name; }
+}
+if (!WHOLE && VLIST.length) { detCtl = new DetCtl().addTo(map); map.on('moveend', detSync); detSync(); }
 
 /* faint backdrop around the loaded data: streets, water, parks and town names from OpenStreetMap.
    On the whole-city view it covers what lies outside Irvine; on a phone, also the villages not loaded. */
@@ -1586,6 +1615,7 @@ function openView(target, msg) {   // target: a village, or a region id (string)
         parts.push('This view is about ' + REG.mb + ' MB and can be slow on a phone.');
         btns.push('<button type="button" id="area-lite">Load only the villages here</button>');
       }
+      if (FIRST_OV && !WHOLE) parts.push('This first view shows all 34 cities. Zoom in anywhere and choose Show details, or pick an area above.');
       if (parts.length) {
         note.innerHTML = parts.map(p => '<p style="margin:0 0 6px">' + p + '</p>').join('') + '<div class="notebtns">' + btns.join('') + '</div>';
         note.hidden = false;
