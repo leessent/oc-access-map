@@ -645,7 +645,8 @@ button { cursor: pointer; }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn.spacer { visibility: hidden; }
 .prof-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 10px 0 2px; }
-.prof-head .hint { font-size: 0.78rem; }
+.prof-head { min-height: 1.4em; }
+.prof-head .hint { font-size: 0.78rem; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prof-head .hint.on { color: var(--fg); font-weight: 600; }
 .linkbtn { background: none; border: 0; padding: 2px 0; color: var(--accent); font: 600 0.78rem/1.2 var(--font); cursor: pointer; white-space: nowrap; }
 .linkbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -1991,7 +1992,7 @@ function renderResult(r) {
       kpi(pct(st.maxUp), 'Steepest uphill (' + deg(st.maxUp) + ')') + kpi(pct(st.maxDown), 'Steepest downhill (' + deg(st.maxDown) + ')') +
       kpi(Math.round(st.climb * FT) + ' ft', 'Total climb') + kpi(String(st.crossings), st.crossings === 1 ? 'Mapped crossing' : 'Mapped crossings') +
     '</div>' +
-    '<div class="prof-head"><span id="prof-read" class="hint">Move along the graph to find a spot on the map</span>' +
+    '<div class="prof-head"><span id="prof-read" class="hint">Move along the graph to see a spot</span>' +
       '<button type="button" id="prof-scale" class="linkbtn">' + (profStretch ? 'Real scale' : 'Stretch height') + '</button></div>' +
     '<div class="profile" id="prof-box">' + profileSVG(st.prof) + '</div>' +
     '<p class="hint">Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.</p>' +
@@ -2064,7 +2065,7 @@ function showScrub(prof, nodes, i, pan) {
   }
   const s = prof[i][2], grade = Math.abs(s) < 0.005 ? 'level' : pct(s) + (s > 0 ? ' uphill' : ' downhill');
   const read = $('prof-read');
-  if (read) { read.textContent = fmtDist(prof[i][0]) + ' from the start · ' + Math.round(prof[i][1] * FT) + ' ft · ' + grade; read.classList.add('on'); }
+  if (read) { read.textContent = fmtDist(prof[i][0]) + ' · ' + Math.round(prof[i][1] * FT) + ' ft · ' + grade; read.classList.add('on'); }
   const ll = [LAT[nodes[i]], LON[nodes[i]]];
   if (!scrubMarker) scrubMarker = L.marker(ll, { icon: L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: '<div class="scrubdot"></div>' }), pane: 'labels', keyboard: false, interactive: false }).addTo(map);
   else scrubMarker.setLatLng(ll);
