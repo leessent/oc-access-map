@@ -646,6 +646,7 @@ button { cursor: pointer; }
 .icon-btn.spacer { visibility: hidden; }
 .prof-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 10px 0 2px; }
 .prof-head { min-height: 1.4em; }
+.prof-head .linkbtn + .linkbtn { margin-left: 10px; }
 .prof-head .hint { font-size: 0.78rem; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prof-head .hint.on { color: var(--fg); font-weight: 600; }
 .linkbtn { background: none; border: 0; padding: 2px 0; color: var(--accent); font: 600 0.78rem/1.2 var(--font); cursor: pointer; white-space: nowrap; }
@@ -1992,12 +1993,14 @@ function renderResult(r) {
       kpi(pct(st.maxUp), 'Steepest uphill (' + deg(st.maxUp) + ')') + kpi(pct(st.maxDown), 'Steepest downhill (' + deg(st.maxDown) + ')') +
       kpi(Math.round(st.climb * FT) + ' ft', 'Total climb') + kpi(String(st.crossings), st.crossings === 1 ? 'Mapped crossing' : 'Mapped crossings') +
     '</div>' +
-    '<div class="prof-head"><span id="prof-read" class="hint">Move along the graph to see a spot</span>' +
+    '<div class="prof-head"><span id="prof-read" class="hint">Move along the graph, or press Play</span>' +
+      '<button type="button" id="prof-play" class="linkbtn">Play</button>' +
       '<button type="button" id="prof-scale" class="linkbtn">' + (profStretch ? 'Real scale' : 'Stretch height') + '</button></div>' +
     '<div class="profile" id="prof-box">' + profileSVG(st.prof) + '</div>' +
     '<p class="hint">Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.</p>' +
     notes.map(([t, w]) => '<p class="note' + (w ? '' : ' plain') + '">' + esc(t) + '</p>').join('');
   bindProfile(st.prof, r.nodes);
+  $('prof-play').addEventListener('click', () => { if (playTimer) stopPlay(false); else startPlay(st.prof, r.nodes); });
   $('prof-scale').addEventListener('click', () => {
     profStretch = !profStretch;
     $('prof-scale').textContent = profStretch ? 'Real scale' : 'Stretch height';
@@ -2050,7 +2053,38 @@ function nearestProf(prof, m) {
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (prof[mid][0] < m) lo = mid; else hi = mid; }
   return m - prof[lo][0] < prof[hi][0] - m ? lo : hi;
 }
+let playTimer = null;
+function stopPlay(refit) {
+  if (playTimer) { cancelAnimationFrame(playTimer); playTimer = null; }
+  const b = $('prof-play'); if (b) b.textContent = 'Play';
+  if (refit && routeLayers.length) map.fitBounds(L.featureGroup(routeLayers).getBounds(), { padding: [30, 30] });
+}
+// Play: the spot travels from where it is (or the start) to the destination in 15 to 45 seconds; the map zooms in and
+// keeps the spot in its middle part, and shows the whole route again at the end
+function startPlay(prof, nodes) {
+  stopPlay(false);
+  const total = prof[prof.length - 1][0]; if (!(total > 0) || prof.length < 2) return;
+  const dur = Math.min(45, Math.max(15, total / 120)) * 1000;
+  const m0 = scrubI != null && scrubI < prof.length - 1 ? prof[scrubI][0] : 0;
+  const t0 = performance.now() - (m0 / total) * dur;
+  const b = $('prof-play'); if (b) b.textContent = 'Pause';
+  const i0 = nearestProf(prof, m0);
+  map.setView([LAT[nodes[i0]], LON[nodes[i0]]], Math.max(map.getZoom(), 17));
+  const step = now => {
+    const m = (now - t0) / dur * total;
+    if (m >= total) { showScrub(prof, nodes, prof.length - 1, false); stopPlay(true); return; }
+    const i = nearestProf(prof, m);
+    if (i !== scrubI) {
+      showScrub(prof, nodes, i, false);
+      const ll = L.latLng(LAT[nodes[i]], LON[nodes[i]]);
+      if (!map.getBounds().pad(-0.3).contains(ll)) map.panTo(ll, { animate: true, duration: 0.6 });
+    }
+    playTimer = requestAnimationFrame(step);
+  };
+  playTimer = requestAnimationFrame(step);
+}
 function clearScrub() {
+  stopPlay(false);
   scrubI = null;
   if (scrubMarker) { scrubMarker.remove(); scrubMarker = null; }
 }
@@ -2079,8 +2113,8 @@ function bindProfile(prof, nodes) {
     const i = nearestProf(prof, Math.min(1, Math.max(0, (x - G.ml) / G.pw)) * G.total);
     if (i !== scrubI) showScrub(prof, nodes, i, true);
   };
-  svg.addEventListener('pointerdown', pick);
-  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) pick(e); });
+  svg.addEventListener('pointerdown', e => { stopPlay(false); pick(e); });
+  svg.addEventListener('pointermove', e => { if (!playTimer && (e.pointerType === 'mouse' || e.buttons)) pick(e); });
   if (scrubI != null && scrubI < prof.length) showScrub(prof, nodes, scrubI, false);
 }
 function renderLegend() {
@@ -2356,6 +2390,7 @@ function choose(which, r) {
     if (o && groupAt(LAT[o.node], LON[o.node]) !== v.group) {
       // the two ends are in different parts of the map: a whole-map region holding both groups has both
       const reg = regionFor(groupAt(LAT[o.node], LON[o.node]), v.group);
+      if (reg && !isPhone()) { goWith(reg.id, ends, 'Opening ' + reg.name + ' with ' + r.label + ' and ' + o.label + '...'); return; }
       pendingGo = { v, ends, reg: reg ? reg.id : null };
       addrNote.innerHTML = esc(r.label) + ' and ' + esc(o.label) + ' are in different parts of the map. ' +
         (reg ? 'A route between them needs ' + esc(reg.name) + '.' : 'They are in different regions of the map, and routes between regions are not available yet.') +
