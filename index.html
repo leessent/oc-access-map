@@ -775,9 +775,9 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
 <div class="app">
   <aside class="panel" aria-label="Area, route finder, measurements and map key">
     <header>
-      <h1>Orange County Access Map <span class="pill" style="background:var(--accent);color:var(--accent-fg);vertical-align:middle;font-size:0.7rem">Beta</span></h1>
-      <p class="sub">Sidewalk slopes and wheelchair routes for 34 Orange County cities, from La Habra and Seal Beach to San Clemente.</p>
-      <div class="note" id="beta-note" hidden style="margin-top:10px"><b>Beta.</b> Slopes are estimates from USGS lidar, not yet checked on the ground. The map can't see curb ramps, cross slope, broken pavement, construction or obstacles, and assumes a sidewalk where none is mapped. Check before you go.<div class="notebtns" style="justify-content:flex-end;margin-top:6px"><button type="button" id="beta-ok" style="flex:0 0 auto;min-height:32px;padding:0 16px" onclick="this.closest('.note').hidden = true; try { localStorage.setItem('iam-beta', '1'); } catch (e) {}">Got it</button></div></div>
+      <h1>Orange County Access Map</h1>
+      <p class="sub"><b>Made to help wheelchair users get around independently.</b> See how steep each sidewalk is before you go, and find routes that stay within your own limits, in 34 Orange County cities from La Habra and Seal Beach to San Clemente.</p>
+      <div class="note" id="beta-note" hidden style="margin-top:10px"><b>Note.</b> Slopes are estimates from USGS lidar, not yet checked on the ground. The map can't see curb ramps, cross slope, broken pavement, construction or obstacles, and assumes a sidewalk where none is mapped. Check before you go.<div class="notebtns" style="justify-content:flex-end;margin-top:6px"><button type="button" id="beta-ok" style="flex:0 0 auto;min-height:32px;padding:0 16px" onclick="this.closest('.note').hidden = true; try { localStorage.setItem('iam-beta', '1'); } catch (e) {}">Got it</button></div></div>
       <script>try { if (localStorage.getItem('iam-beta') !== '1') document.getElementById('beta-note').hidden = false; } catch (e) { document.getElementById('beta-note').hidden = false; }</script>
       <label class="f" for="village" style="margin-top:12px">Area
         <select id="village"></select>
