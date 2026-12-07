@@ -2169,6 +2169,13 @@ function onPieceClick(hit) {
     if (Math.abs(s) > 0.15) html += '<p class="warn">Unusually steep for a walkway. It may be real, or the mapped line may run over a wall, curb or embankment. Check it in person.</p>';
     if (!c.main) html += '<p class="hint">Not connected to the main network in the map data, so routes cannot reach it.</p>';
     html += '<p class="hint">Estimated from lidar, not measured on the ground. Real slopes can differ.</p>';
+    { // a report by email, with the spot filled in
+      const spot = hit.la.toFixed(5) + ', ' + hit.lo.toFixed(5);
+      const body = 'What did you find here? (For example: the slope looks wrong, no curb ramp, a blocked sidewalk.)\n\n\n---\nSpot: ' + spot +
+        '\nhttps://maps.apple.com/?ll=' + hit.la.toFixed(6) + ',' + hit.lo.toFixed(6) + '\nThe map says: ' + pct(s) + ', ' + KIND_LABEL[c.kind] + '.';
+      html += '<p class="hint"><a target="_blank" rel="noopener" href="mailto:sciforward.ocaccess@gmail.com?subject=' +
+        encodeURIComponent('OC Access Map: problem at ' + spot) + '&body=' + encodeURIComponent(body) + '">Report a problem here</a></p>';
+    }
   }
   html += '<div class="btns">';
   if (c.main && ROUTABLE.has(c.kind)) html += '<button type="button" data-set="from" data-la="' + hit.la + '" data-lo="' + hit.lo + '">Start here</button>' +
