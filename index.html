@@ -584,7 +584,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   --label: #34404b; --halo: rgba(255,255,255,0.92);
   --g0: #178f45; --g1: #3aa948; --g2: #9cc23a; --g3: #eeb22a; --g4: #ec7a2b; --g5: #d22f2a; --steps: #1b232b;
   --i4: #a8231a; --toosteep: #8b1a2b; --nosw: #7b8691;
-  --route: #1a73e8; --route-casing: #ffffff;
+  --route: #1a73e8; --route-casing: #ffffff; --route-edge: #203f8c;
   --font: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -598,7 +598,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     --label: #c0c9d2; --halo: rgba(20,26,31,0.9);
     --g0: #3fcf6e; --g1: #72d85c; --g2: #b9d94b; --g3: #ffc845; --g4: #ff9446; --g5: #ff5a47; --steps: #e5eaee;
     --i4: #ff8a80; --toosteep: #ff5c8a; --nosw: #8995a1;
-    --route: #8ab4f8; --route-casing: #0f1418;
+    --route: #8ab4f8; --route-casing: #0f1418; --route-edge: #8ab4f8;
     color-scheme: dark;
   }
 }
@@ -612,7 +612,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   --label: #c0c9d2; --halo: rgba(20,26,31,0.9);
   --g0: #3fcf6e; --g1: #72d85c; --g2: #b9d94b; --g3: #ffc845; --g4: #ff9446; --g5: #ff5a47; --steps: #e5eaee;
   --i4: #ff8a80; --toosteep: #ff5c8a; --nosw: #8995a1;
-  --route: #8ab4f8; --route-casing: #0f1418;
+  --route: #8ab4f8; --route-casing: #0f1418; --route-edge: #8ab4f8;
   color-scheme: dark;
 }
 html, body { height: 100%; }
@@ -643,6 +643,14 @@ button { cursor: pointer; }
 .icon-btn { flex: none; width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; color: var(--fg); }
 .icon-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .icon-btn svg { width: 20px; height: 20px; }
+.icon-btn.spacer { visibility: hidden; }
+.prof-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 10px 0 2px; }
+.prof-head .hint { font-size: 0.78rem; }
+.prof-head .hint.on { color: var(--fg); font-weight: 600; }
+.linkbtn { background: none; border: 0; padding: 2px 0; color: var(--accent); font: 600 0.78rem/1.2 var(--font); cursor: pointer; white-space: nowrap; }
+.linkbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.profile svg { touch-action: pan-y; cursor: crosshair; }
+.scrubdot { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 4px solid var(--route-edge); box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; background: var(--panel); padding: 9px 6px; min-height: 44px; font-size: 0.86rem; color: var(--fg); border-right: 1px solid var(--line); }
 .seg button:last-child { border-right: 0; }
@@ -785,7 +793,7 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
             <input type="search" id="from-q" autocomplete="off" spellcheck="false" placeholder="Address, place or village" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list">
           </label>
           <button class="icon-btn" id="pick-from" type="button" aria-pressed="false" aria-label="Pick the start on the map" title="Pick the start on the map">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-6.5-5.9-6.5-11a6.5 6.5 0 0 1 13 0c0 5.1-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
           </button>
           <button class="icon-btn" id="loc-from" type="button" aria-label="Start from my location" title="Start from my location">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 3 3 10.5l7.5 2.5L13 21z"/></svg>
@@ -797,8 +805,9 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
             <input type="search" id="to-q" autocomplete="off" spellcheck="false" placeholder="Address, place or village" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list">
           </label>
           <button class="icon-btn" id="pick-to" type="button" aria-pressed="false" aria-label="Pick the destination on the map" title="Pick the destination on the map">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-6.5-5.9-6.5-11a6.5 6.5 0 0 1 13 0c0 5.1-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
           </button>
+          <span class="icon-btn spacer" aria-hidden="true"></span>
         </div>
         <ul id="to-list" class="addr-list" role="listbox" aria-label="Places for the destination" hidden></ul>
         <p class="hint" id="addr-note" hidden></p>
@@ -1143,7 +1152,7 @@ let T = {};
 function readTheme() {
   const cs = getComputedStyle(document.documentElement);
   const names = ['map-bg', 'm-building', 'm-building-edge', 'm-parking', 'm-green', 'm-pitch', 'm-school', 'm-retail', 'm-water',
-    'm-road', 'm-road-edge', 'm-motorway', 'm-motorway-edge', 's0', 's1', 's2', 's3', 's4', 'steps', 'route', 'route-casing',
+    'm-road', 'm-road-edge', 'm-motorway', 'm-motorway-edge', 's0', 's1', 's2', 's3', 's4', 'steps', 'route', 'route-casing', 'route-edge',
     'panel', 'fg', 'muted', 'line', 'accent', 'ok', 'g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'i4', 'toosteep', 'nosw'];
   T = {}; for (const n of names) T[n] = cs.getPropertyValue('--' + n).trim();
   buildRamp();
@@ -1884,8 +1893,19 @@ function drawRoute() {
   }
   const ll = lastRoute.nodes.map(n => [LAT[n], LON[n]]);
   const z = map.getZoom(), w = z >= 18 ? 9 : z >= 16 ? 7 : 5;
-  routeLayers.push(L.polyline(ll, { renderer: rRoute, color: T['route-casing'], weight: w + 4, opacity: 0.95, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(map));
-  routeLayers.push(L.polyline(ll, { renderer: rRoute, color: T.route, weight: w, opacity: 0.9, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(map));
+  routeLayers.push(L.polyline(ll, { renderer: rRoute, color: T['route-casing'], weight: w + 6, opacity: 0.95, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(map));
+  routeLayers.push(L.polyline(ll, { renderer: rRoute, color: T['route-edge'], weight: w + 3, opacity: 1, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(map));
+  // the route itself in the map's slope colors, so steep stretches show in orange and red where they are
+  const runs = new Map(), E = lastRoute.edges, sOf = i => CH[E[i][0]].s[E[i][1]] * E[i][2];
+  for (let i = 0, a = 0; i < E.length; i++) {
+    const b = slopeBin(sOf(i));
+    if (i + 1 < E.length && slopeBin(sOf(i + 1)) === b) continue;
+    const col = slopeColor(sOf(i));
+    if (!runs.has(col)) runs.set(col, []);
+    runs.get(col).push(ll.slice(a, i + 2));
+    a = i + 1;
+  }
+  for (const [col, parts] of runs) routeLayers.push(L.polyline(parts, { renderer: rRoute, color: col, weight: Math.max(3, w - 1), opacity: 1, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(map));
   for (const [g, a, b] of [[lastRoute.gapA, state.from && state.from.node, lastRoute.nodes[0]], [lastRoute.gapB, lastRoute.nodes[lastRoute.nodes.length - 1], state.to && state.to.node]]) {
     if (a == null || b == null || a === b) continue;
     const gl = g ? g.nodes.map(n => [LAT[n], LON[n]]) : [[LAT[a], LON[a]], [LAT[b], LON[b]]];
@@ -1944,9 +1964,11 @@ function summarize(r) {
 
 /* ---------- panel rendering ---------- */
 function renderMessage(msg, warn) {
+  clearScrub();
   $('result').innerHTML = '<p class="' + (warn ? 'note' : 'hint') + '">' + esc(msg) + '</p>';
 }
 function renderResult(r) {
+  clearScrub();
   const st = summarize(r);
   const mins = Math.max(1, Math.round(st.len / 1.0 / 60));
   const notes = [];
@@ -1969,29 +1991,96 @@ function renderResult(r) {
       kpi(pct(st.maxUp), 'Steepest uphill (' + deg(st.maxUp) + ')') + kpi(pct(st.maxDown), 'Steepest downhill (' + deg(st.maxDown) + ')') +
       kpi(Math.round(st.climb * FT) + ' ft', 'Total climb') + kpi(String(st.crossings), st.crossings === 1 ? 'Mapped crossing' : 'Mapped crossings') +
     '</div>' +
-    '<div class="profile">' + profileSVG(st.prof) + '</div>' +
+    '<div class="prof-head"><span id="prof-read" class="hint">Move along the graph to find a spot on the map</span>' +
+      '<button type="button" id="prof-scale" class="linkbtn">' + (profStretch ? 'Real scale' : 'Stretch height') + '</button></div>' +
+    '<div class="profile" id="prof-box">' + profileSVG(st.prof) + '</div>' +
+    '<p class="hint">Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.</p>' +
     notes.map(([t, w]) => '<p class="note' + (w ? '' : ' plain') + '">' + esc(t) + '</p>').join('');
+  bindProfile(st.prof, r.nodes);
+  $('prof-scale').addEventListener('click', () => {
+    profStretch = !profStretch;
+    $('prof-scale').textContent = profStretch ? 'Real scale' : 'Stretch height';
+    $('prof-box').innerHTML = profileSVG(st.prof);
+    bindProfile(st.prof, r.nodes);
+  });
 }
 const kpi = (v, k) => '<div class="kpi"><div class="v">' + esc(v) + '</div><div class="k">' + esc(k) + '</div></div>';
+let profStretch = false, scrubI = null, scrubMarker = null, PROF_G = null;
 function profileSVG(prof) {
-  const W = 340, H = 120, ml = 34, mr = 8, mt = 8, mb = 22;
+  const W = 340, H = 132, ml = 40, mr = 8, mt = 8, mb = 22, sh = 6;
+  const pw = W - ml - mr, pb = H - mb - sh - 5, ph = pb - mt;
   const total = prof[prof.length - 1][0] || 1;
   let zmin = Infinity, zmax = -Infinity; for (const p of prof) { zmin = Math.min(zmin, p[1]); zmax = Math.max(zmax, p[1]); }
-  const span = Math.max(6, zmax - zmin), zlo = zmin - (span - (zmax - zmin)) / 2, zhi = zlo + span;
-  const X = d => ml + (W - ml - mr) * d / total, Y = z => mt + (H - mt - mb) * (1 - (z - zlo) / (zhi - zlo));
+  // real scale draws a slope at most 5 times steeper than it is; stretched lets the rise fill the box
+  const span = profStretch ? Math.max(1.5, zmax - zmin) : Math.max(3, zmax - zmin, total * (ph / pw) / 5);
+  const zlo = zmin - (span - (zmax - zmin)) / 2;
+  const X = d => ml + pw * d / total, Y = z => mt + ph * (1 - (z - zlo) / span);
+  PROF_G = { X, Y, ml, pw, total, W };
   let segs = '';
   for (let i = 1; i < prof.length; i++) {
     segs += '<line x1="' + X(prof[i - 1][0]).toFixed(1) + '" y1="' + Y(prof[i - 1][1]).toFixed(1) + '" x2="' + X(prof[i][0]).toFixed(1) + '" y2="' + Y(prof[i][1]).toFixed(1) +
       '" stroke="' + slopeColor(prof[i][2]) + '" stroke-width="3" stroke-linecap="round"/>';
   }
-  const areaPath = 'M' + X(0) + ',' + (H - mb) + ' ' + prof.map(p => 'L' + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ') + ' L' + X(total) + ',' + (H - mb) + ' Z';
-  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Elevation along the route, from ' + Math.round(prof[0][1] * FT) + ' to ' + Math.round(prof[prof.length - 1][1] * FT) + ' feet">' +
-    '<path d="' + areaPath + '" fill="' + T.line + '" opacity="0.55"/>' +
-    '<line x1="' + ml + '" y1="' + (H - mb) + '" x2="' + (W - mr) + '" y2="' + (H - mb) + '" stroke="' + T.line + '"/>' + segs +
-    '<text class="ax" x="' + (ml - 4) + '" y="' + (mt + 8) + '" text-anchor="end">' + Math.round(zhi * FT) + ' ft</text>' +
-    '<text class="ax" x="' + (ml - 4) + '" y="' + (H - mb) + '" text-anchor="end">' + Math.round(zlo * FT) + ' ft</text>' +
+  const areaPath = 'M' + X(0) + ',' + pb + ' ' + prof.map(p => 'L' + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ') + ' L' + X(total) + ',' + pb + ' Z';
+  const hiFt = Math.round(zmax * FT), loFt = Math.round(zmin * FT), yh = Y(zmax), yl = Y(zmin);
+  const guide = y => '<line x1="' + ml + '" y1="' + y.toFixed(1) + '" x2="' + (W - mr) + '" y2="' + y.toFixed(1) + '" stroke="' + T.muted + '" stroke-width="0.6" stroke-dasharray="3 3" opacity="0.7"/>';
+  const label = (y, t) => '<text class="ax" x="' + (ml - 4) + '" y="' + y.toFixed(1) + '" text-anchor="end">' + t + ' ft</text>';
+  const labels = hiFt === loFt ? guide(yh) + label(yh + 3, hiFt)
+    : guide(yh) + guide(yl) + label(Math.max(yh - 2, mt + 8), hiFt) + label(Math.min(yl + 10, pb), loFt);
+  // a strip in the slope colors; stretches of 5% and up are at least 3 units wide so they show on long routes
+  let strip = '', steep = '';
+  for (let i = 1, a = 0; i < prof.length; i++) {
+    const b = slopeBin(prof[i][2]);
+    if (i + 1 < prof.length && slopeBin(prof[i + 1][2]) === b) continue;
+    const x0 = X(prof[a][0]), x1 = X(prof[i][0]), isSteep = Math.abs(prof[i][2]) >= 0.05, w = Math.max(x1 - x0, isSteep ? 3 : 0.75);
+    const rect = '<rect x="' + (isSteep ? (x0 + x1 - w) / 2 : x0).toFixed(1) + '" y="' + (H - mb - sh) + '" width="' + w.toFixed(1) + '" height="' + sh + '" fill="' + slopeColor(prof[i][2]) + '"/>';
+    if (isSteep) steep += rect; else strip += rect;
+    a = i;
+  }
+  return '<svg id="prof-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Elevation along the route, from ' + Math.round(prof[0][1] * FT) + ' to ' + Math.round(prof[prof.length - 1][1] * FT) + ' feet">' +
+    '<path d="' + areaPath + '" fill="' + T.line + '" opacity="0.55"/>' + labels + segs + strip + steep +
+    '<line id="prof-x" x1="0" y1="' + mt + '" x2="0" y2="' + (H - mb) + '" stroke="' + T['route-edge'] + '" stroke-width="1.5" visibility="hidden"/>' +
+    '<circle id="prof-dot" cx="0" cy="0" r="4.5" fill="#fff" stroke="' + T['route-edge'] + '" stroke-width="2.5" visibility="hidden"/>' +
     '<text class="ax" x="' + ml + '" y="' + (H - 6) + '">Start</text>' +
     '<text class="ax" x="' + (W - mr) + '" y="' + (H - 6) + '" text-anchor="end">' + fmtDist(total) + '</text></svg>';
+}
+function nearestProf(prof, m) {
+  let lo = 0, hi = prof.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (prof[mid][0] < m) lo = mid; else hi = mid; }
+  return m - prof[lo][0] < prof[hi][0] - m ? lo : hi;
+}
+function clearScrub() {
+  scrubI = null;
+  if (scrubMarker) { scrubMarker.remove(); scrubMarker = null; }
+}
+// the spot picked on the graph: a line and dot on the graph, its distance, height and slope above it, a dot on the map
+function showScrub(prof, nodes, i, pan) {
+  scrubI = i;
+  const G = PROF_G, lx = $('prof-x'), dot = $('prof-dot');
+  if (G && lx && dot) {
+    const x = G.X(prof[i][0]).toFixed(1), y = G.Y(prof[i][1]).toFixed(1);
+    lx.setAttribute('x1', x); lx.setAttribute('x2', x); lx.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('visibility', 'visible');
+  }
+  const s = prof[i][2], grade = Math.abs(s) < 0.005 ? 'level' : pct(s) + (s > 0 ? ' uphill' : ' downhill');
+  const read = $('prof-read');
+  if (read) { read.textContent = fmtDist(prof[i][0]) + ' from the start · ' + Math.round(prof[i][1] * FT) + ' ft · ' + grade; read.classList.add('on'); }
+  const ll = [LAT[nodes[i]], LON[nodes[i]]];
+  if (!scrubMarker) scrubMarker = L.marker(ll, { icon: L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: '<div class="scrubdot"></div>' }), pane: 'labels', keyboard: false, interactive: false }).addTo(map);
+  else scrubMarker.setLatLng(ll);
+  if (pan && !map.getBounds().contains(ll)) map.panTo(ll);
+}
+function bindProfile(prof, nodes) {
+  const svg = $('prof-svg'); if (!svg || prof.length < 2) return;
+  const pick = ev => {
+    const G = PROF_G, rect = svg.getBoundingClientRect(); if (!G || !rect.width) return;
+    const x = (ev.clientX - rect.left) * G.W / rect.width;
+    const i = nearestProf(prof, Math.min(1, Math.max(0, (x - G.ml) / G.pw)) * G.total);
+    if (i !== scrubI) showScrub(prof, nodes, i, true);
+  };
+  svg.addEventListener('pointerdown', pick);
+  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) pick(e); });
+  if (scrubI != null && scrubI < prof.length) showScrub(prof, nodes, scrubI, false);
 }
 function renderLegend() {
   const line = (col, dash, w, cap) => '<svg viewBox="0 0 38 12" aria-hidden="true"><line x1="3" y1="6" x2="35" y2="6" stroke="' + col + '" stroke-width="' + (w || 4) + '"' +
@@ -2079,6 +2168,7 @@ function onPieceClick(hit) {
     if (c.kind === K.STREET) html += '<p class="hint">No sidewalk is drawn here, so this is the slope of the street itself.</p>';
     if (Math.abs(s) > 0.15) html += '<p class="warn">Unusually steep for a walkway. It may be real, or the mapped line may run over a wall, curb or embankment. Check it in person.</p>';
     if (!c.main) html += '<p class="hint">Not connected to the main network in the map data, so routes cannot reach it.</p>';
+    html += '<p class="hint">Estimated from lidar, not measured on the ground. Real slopes can differ.</p>';
   }
   html += '<div class="btns">';
   if (c.main && ROUTABLE.has(c.kind)) html += '<button type="button" data-set="from" data-la="' + hit.la + '" data-lo="' + hit.lo + '">Start here</button>' +
