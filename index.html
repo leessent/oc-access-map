@@ -1004,6 +1004,10 @@ async function getJSON(path) {
 const AREAS = JSON.parse(document.getElementById('regions').textContent || '{}');
 const GROUPS = AREAS.groups || [], VLIST = AREAS.villages || [];
 const VBYSLUG = new Map(VLIST.map(v => [v.slug, v]));
+/* cities for the Area menu: a village's kind names its city (Irvine's villages, business areas and open space are one city) */
+const CITY_BY_KIND = Object.fromEntries([['home', 'Irvine'], ['work', 'Irvine'], ['open', 'Irvine'], ['tustin', 'Tustin'], ['lakeforest', 'Lake Forest'], ['santaana', 'Santa Ana'], ['costamesa', 'Costa Mesa'], ['newportbeach', 'Newport Beach'], ['huntington', 'Huntington Beach'], ['fountainvalley', 'Fountain Valley'], ['lagunabeach', 'Laguna Beach'], ['lagunawoods', 'Laguna Woods'], ['lagunahills', 'Laguna Hills'], ['westminster', 'Westminster'], ['gardengrove', 'Garden Grove'], ['missionviejo', 'Mission Viejo'], ['alisoviejo', 'Aliso Viejo'], ['lagunaniguel', 'Laguna Niguel'], ['orange', 'Orange'], ['villapark', 'Villa Park'], ['anaheim', 'Anaheim'], ['fullerton', 'Fullerton'], ['placentia', 'Placentia'], ['yorbalinda', 'Yorba Linda'], ['brea', 'Brea'], ['lahabra', 'La Habra'], ['buenapark', 'Buena Park'], ['stanton', 'Stanton'], ['cypress', 'Cypress'], ['lapalma', 'La Palma'], ['losalamitos', 'Los Alamitos'], ['sealbeach', 'Seal Beach'], ['sanclemente', 'San Clemente'], ['danapoint', 'Dana Point'], ['sanjuancapistrano', 'San Juan Capistrano'], ['ranchosantamargarita', 'Rancho Santa Margarita']]);
+const CITY_OF = new Map(VLIST.map(v => [v.name, CITY_BY_KIND[v.kind] || v.name]));
+const CITY_NAMES = [...new Set(CITY_OF.values())].sort((a, b) => a.localeCompare(b));
 /* whole-map regions: each joins a set of groups into one download for computers; builds before regions have one,
    the whole map, in the city files */
 const REGIONS = (AREAS.regions && AREAS.regions.length) ? AREAS.regions : [{ id: 'all', name: 'the whole map', label: 'All areas', mb: 37,
@@ -1171,9 +1175,11 @@ function villageNear(la, lo, maxM) {
   }
   return best;
 }
-let area = (VSEL && VBYSLUG.has(VSEL) && D.villages.some(v => v.name === VBYSLUG.get(VSEL).name)) ? VBYSLUG.get(VSEL).name : 'all';
+let area = (VSEL && VBYSLUG.has(VSEL) && D.villages.some(v => v.name === VBYSLUG.get(VSEL).name)) ? (CITY_OF.get(VBYSLUG.get(VSEL).name) || VBYSLUG.get(VSEL).name) : 'all';   // 'all' or a city
+const inArea = vname => area === 'all' || (CITY_OF.get(vname) || vname) === area;
 const areaBounds = name => {
-  const vs = name === 'all' ? VILLAGES : VILLAGES.filter(v => v.name === name);
+  let vs = name === 'all' ? VILLAGES : VILLAGES.filter(v => (CITY_OF.get(v.name) || v.name) === name);
+  if (!vs.length) vs = VILLAGES;
   return L.latLngBounds(vs.flatMap(v => v.rings.flat()));
 };
 
@@ -1547,7 +1553,7 @@ function applyStyles() {
     g.layer.setStyle(st);
   }
   for (const l of outlineLayers) {
-    const on = area === 'all' || area === l._name;
+    const on = inArea(l._name);
     l.setStyle({ color: T.fg, opacity: on ? 0.55 : 0.18, dashArray: '6 6', weight: on && area !== 'all' ? 2.5 : 1.5 });
   }
   for (const m of crossLayers) {
@@ -1649,24 +1655,37 @@ function openView(target, msg) {   // target: a village, or a region id (string)
   if (VLIST.length) {
     const add = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); };
     for (const r of REGIONS) add(sel, r.id, r.label + ' (about ' + r.mb + ' MB, slower)');
-    for (const [kind, label] of [['home', 'Irvine villages'], ['work', 'Irvine business and campus'], ['open', 'Irvine open space'], ['tustin', 'Tustin'], ['lakeforest', 'Lake Forest'], ['santaana', 'Santa Ana'], ['costamesa', 'Costa Mesa'], ['newportbeach', 'Newport Beach'], ['huntington', 'Huntington Beach'], ['fountainvalley', 'Fountain Valley'], ['lagunabeach', 'Laguna Beach'], ['lagunawoods', 'Laguna Woods'], ['lagunahills', 'Laguna Hills'], ['westminster', 'Westminster'], ['gardengrove', 'Garden Grove'], ['missionviejo', 'Mission Viejo'], ['alisoviejo', 'Aliso Viejo'], ['lagunaniguel', 'Laguna Niguel'], ['orange', 'Orange'], ['villapark', 'Villa Park'], ['anaheim', 'Anaheim'], ['fullerton', 'Fullerton'], ['placentia', 'Placentia'], ['yorbalinda', 'Yorba Linda'], ['brea', 'Brea'], ['lahabra', 'La Habra'], ['buenapark', 'Buena Park'], ['stanton', 'Stanton'], ['cypress', 'Cypress'], ['lapalma', 'La Palma'], ['losalamitos', 'Los Alamitos'], ['sealbeach', 'Seal Beach'], ['sanclemente', 'San Clemente'], ['danapoint', 'Dana Point'], ['sanjuancapistrano', 'San Juan Capistrano'], ['ranchosantamargarita', 'Rancho Santa Margarita']]) {
-      const og = document.createElement('optgroup'); og.label = label;
-      VLIST.filter(v => v.kind === kind).sort((x, y) => x.name.localeCompare(y.name)).forEach(v => add(og, v.slug, v.name));
-      if (og.children.length) sel.appendChild(og);
-    }
-    sel.value = area === 'all' ? (WHOLE ? RID : REGIONS[0].id) : (VSEL || REGIONS[0].id);
+    { const og = document.createElement('optgroup'); og.label = 'Cities';
+      CITY_NAMES.forEach(c => add(og, 'city:' + c, c));
+      sel.appendChild(og); }
+    sel.value = area === 'all' ? (WHOLE ? RID : REGIONS[0].id) : 'city:' + area;
+    if (!sel.value) sel.value = REGIONS[0].id;
     sel.addEventListener('change', () => {
-      const v = sel.value, tv = VBYSLUG.get(v) || null;
+      const v = sel.value;
       if (REGBY.has(v)) {   // a whole-map region: the one loaded zooms out, another one loads
         if (v === RID) { area = 'all'; map.fitBounds(areaBounds(area), { padding: [10, 10] }); applyStyles(); renderFacts(); renderSpots(); }
         else openView(v);
         return;
       }
-      if (tv && (WHOLE ? REG.groups.includes(tv.group) : tv.group === RID)) {   // already loaded: zoom to the village and show its numbers
-        area = tv.name; VSEL = v;
-        if (!WHOLE) try { localStorage.setItem('iam-view', 'v:' + v); } catch (e) { /* fine */ }
+      if (!v.startsWith('city:')) return;
+      const c = v.slice(5), vs = VLIST.filter(x => CITY_OF.get(x.name) === c);
+      const loaded = vs.filter(x => VILLAGES.some(y => y.name === x.name));
+      if (loaded.length) {   // loaded, or part of it: zoom to the city and show its numbers
+        area = c; VSEL = loaded[0].slug;
+        if (!WHOLE) try { localStorage.setItem('iam-view', 'v:' + VSEL); } catch (e) { /* fine */ }
         map.fitBounds(areaBounds(area), { padding: [10, 10] }); applyStyles(); renderFacts(); renderSpots();
-      } else if (tv) openView(tv);
+        return;
+      }
+      if (!vs.length) return;
+      // not loaded: open the city's part at the map's center, or else its part nearest the city's middle
+      const ctr = map.getCenter(), atC = villageAt(ctr.lat, ctr.lng);
+      let tv = atC && CITY_OF.get(atC.name) === c ? atC : null;
+      if (!tv) {
+        const b = [Math.min(...vs.map(x => x.box[0])), Math.min(...vs.map(x => x.box[1])), Math.max(...vs.map(x => x.box[2])), Math.max(...vs.map(x => x.box[3]))];
+        const mla = (b[0] + b[2]) / 2, mlo = (b[1] + b[3]) / 2, d = x => Math.hypot((x.box[0] + x.box[2]) / 2 - mla, 0.83 * ((x.box[1] + x.box[3]) / 2 - mlo));
+        tv = vs.slice().sort((x, y) => d(x) - d(y))[0];
+      }
+      openView(tv, 'Opening ' + c + (vs.length > 1 ? ' (' + tv.name + ')' : '') + '...');
     });
     // what a whole-map view holds and the other regions, a one-time note about the north cities in region 1 village
     // views, and on a phone showing a whole region, the lighter data for the villages it is looking at
@@ -1996,12 +2015,24 @@ function maybeRoute(fit) {
         (state.profile === 'manual' && powerOK && !relaxed ? ' The power chair setting allows it.' : relaxed ? '' : ' Try a higher slope limit.');
     } else why = 'These two places are not connected in the map data.';
     renderMessage(why, true);
+    if (fit) revealResult();
     return;
   }
   lastRoute = r; lastGentle = null;
   drawRoute();
   renderResult(r);
-  if (fit) map.fitBounds(L.latLngBounds(r.nodes.map(n => [LAT[n], LON[n]])), { padding: [40, 40] });
+  if (fit) { map.fitBounds(L.latLngBounds(r.nodes.map(n => [LAT[n], LON[n]])), { padding: [40, 40] }); revealResult(); }
+}
+/* on a computer the side panel scrolls by itself: bring the route panel up so its numbers show without scrolling.
+   Only the panel moves (never the page holding an embedded map); on a phone the map stays on top. */
+function revealResult() {
+  const panel = document.querySelector('.panel'), box = $('result-wrap');
+  if (!panel || !box || window.matchMedia('(max-width: 820px)').matches || panel.scrollHeight <= panel.clientHeight + 4) return;
+  const top = box.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 12;
+  const seen = box.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+  if (seen > 0 && seen < panel.clientHeight * 0.35) return;   // already up where it can be read
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => panel.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' }), 60);
 }
 function summarize(r) {
   let len = 0, climb = 0, drop = 0, maxUp = 0, maxDown = 0, street = 0, gap = 0, lot = 0, priv = 0, crossings = 0, flagged = 0, lastKind = -1;
@@ -2227,19 +2258,33 @@ function renderLegend() {
   $('show-src').addEventListener('change', e => { SRC_MODE = e.target.checked; try { localStorage.setItem('iam-src', SRC_MODE ? '1' : '0'); } catch (err) { /* fine */ } buildNet(netLimit); applyStyles(); renderLegend(); });
   $('show-lots').addEventListener('change', e => { showLots = e.target.checked; try { localStorage.setItem('iam-lots', showLots ? '1' : '0'); } catch (err) { /* fine */ } buildNet(netLimit); applyStyles(); renderLegend(); });
 }
+function cityStats(c) {
+  const vs = VILLAGES.filter(v => (CITY_OF.get(v.name) || v.name) === c && D.stats[v.name]);
+  if (!vs.length) return D.stats.all;
+  if (vs.length === 1) return D.stats[vs[0].name];
+  const out = { by_kind: {}, street_centerline_m: 0, crossings: 0, crossings_with_kerb: 0 };
+  for (const v of vs) {
+    const st = D.stats[v.name];
+    for (const k in st.by_kind) { const a = out.by_kind[k] || (out.by_kind[k] = []); st.by_kind[k].forEach((x, i) => { a[i] = (a[i] || 0) + x; }); }
+    out.street_centerline_m += st.street_centerline_m || 0; out.crossings += st.crossings || 0; out.crossings_with_kerb += st.crossings_with_kerb || 0;
+  }
+  return out;
+}
 function renderFacts() {
-  const S = D.stats[area] || D.stats.all, bk = S.by_kind, sum = a => (a || []).reduce((x, y) => x + y, 0);
+  const S = area === 'all' ? D.stats.all : cityStats(area), bk = S.by_kind, sum = a => (a || []).reduce((x, y) => x + y, 0);
   const mapped = [0, 0, 0, 0, 0]; ['0', '1', '2', '3'].forEach(k => (bk[k] || []).forEach((v, i) => mapped[i] += v));
   const mappedTot = sum(mapped) || 1, streetsNo = sum(bk['4']), covered = sum(bk['covered']);
   const share = Math.round(covered / Math.max(1, covered + streetsNo) * 100);
-  $('facts-area').textContent = area === 'all' ? '' : '· ' + area;
+  const partial = area !== 'all' && VLIST.some(v => CITY_OF.get(v.name) === area && !VILLAGES.some(x => x.name === v.name));
+  $('facts-area').textContent = area === 'all' ? '' : '· ' + area + (partial ? ', the part loaded' : '');
   const bar = '<div class="bar" role="img" aria-label="Share of mapped sidewalks and paths by slope: ' + mapped.map((v, i) => CLS_NAME[i] + ' ' + (v / mappedTot * 100).toFixed(1) + '%').join(', ') + '">' +
     mapped.map((v, i) => '<span style="width:' + (v / mappedTot * 100).toFixed(2) + '%;background:' + slopeColor([0.01, 0.035, 0.067, 0.104, 0.15][i]) + '"></span>').join('') + '</div>';
   let compare = '';
-  if (area === 'all' && VILLAGES.length > 1) {
-    compare = '<div class="hint" style="margin:4px 0 6px">Street length with a mapped sidewalk, by village</div><dl class="facts">' +
-      VILLAGES.map(v => { const b = D.stats[v.name].by_kind, cv = sum(b.covered), no = sum(b['4']);
-        return '<dt>' + esc(v.name) + '</dt><dd>' + Math.round(cv / Math.max(1, cv + no) * 100) + '%</dd>'; }).join('') + '</dl>';
+  const here = [...new Set(VILLAGES.map(v => CITY_OF.get(v.name) || v.name))].sort((a, b) => a.localeCompare(b));
+  if (area === 'all' && here.length > 1) {
+    compare = '<div class="hint" style="margin:4px 0 6px">Street length with a mapped sidewalk, by city</div><dl class="facts">' +
+      here.map(c => { const b = cityStats(c).by_kind, cv = sum(b.covered), no = sum(b['4']);
+        return '<dt>' + esc(c) + '</dt><dd>' + Math.round(cv / Math.max(1, cv + no) * 100) + '%</dd>'; }).join('') + '</dl>';
   }
   $('facts').innerHTML =
     '<dl class="facts">' +
@@ -2817,7 +2862,7 @@ let SPOTS = [];
 function renderSpots() {
   SPOTS = [];
   for (const c of CANDS) {
-    if (area === 'all' ? !c.v : c.v !== area) continue;
+    if (!c.v || !inArea(c.v)) continue;
     if (SPOTS.some(s => dist(s.la, s.lo, c.la, c.lo) < 60)) continue;
     SPOTS.push(c); if (SPOTS.length >= 10) break;
   }
