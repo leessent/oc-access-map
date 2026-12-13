@@ -647,6 +647,11 @@ button { cursor: pointer; }
 .prof-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 10px 0 2px; }
 .prof-head { min-height: 1.4em; }
 .prof-head .linkbtn + .linkbtn { margin-left: 10px; }
+.prof-head { align-items: center; }
+.gbtn { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel); color: var(--accent); font: 700 0.78rem/1.2 var(--font); cursor: pointer; white-space: nowrap; }
+.gbtn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.gbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .prof-head .hint { font-size: 0.78rem; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prof-head .hint.on { color: var(--fg); font-weight: 600; }
 .linkbtn { background: none; border: 0; padding: 2px 0; color: var(--accent); font: 600 0.78rem/1.2 var(--font); cursor: pointer; white-space: nowrap; }
@@ -1740,7 +1745,10 @@ function snapNode(la, lo) {
   return da <= db ? { node: a, d: da } : { node: b, d: db };
 }
 
-const KIND_FACTOR = [1, 1, 1, 1, 1.25, 1.5, 1.05, Infinity, Infinity, 5];   // 9: along a street where its mapped sidewalk has a gap
+// meters counted per meter, by kind: 4 street with no sidewalk mapped, 5 driveway or parking aisle (shared with cars),
+// 9 along a street beside a mapped sidewalk, used where the mapped sidewalk breaks off (it is usually there, so going
+// straight on beats a detour behind the shops)
+const KIND_FACTOR = [1, 1, 1, 1, 1.25, 2.5, 1.05, Infinity, Infinity, 2];
 function edgeCost(c, p, dir, o) {
   const kf = KIND_FACTOR[c.kind] * (c.pv ? PRIV_F : 1);
   if (!isFinite(kf)) return Infinity;
@@ -2089,8 +2097,8 @@ function renderResult(r) {
       '<span class="t">' + esc(x.text) + '</span>' + (x.detail ? '<span class="d">' + esc(x.detail) + '</span>' : '') + '</span></button></li>').join('') + '</ol>' +
     noteHTML(notes.filter(n => n[1])) +
     '<div class="prof-head"><span id="prof-read" class="hint">Move along the graph, or press Play</span>' +
-      '<button type="button" id="prof-play" class="linkbtn">Play</button>' +
-      '<button type="button" id="prof-scale" class="linkbtn">' + (profStretch ? 'Real scale' : 'Stretch height') + '</button></div>' +
+      '<button type="button" id="prof-play" class="gbtn primary">Play</button>' +
+      '<button type="button" id="prof-scale" class="gbtn">' + (profStretch ? 'Real scale' : 'Stretch height') + '</button></div>' +
     '<div class="profile" id="prof-box">' + profileSVG(st.prof) + '</div>' +
     '<div class="kpis four">' + kpi(pct(st.maxUp), 'Steepest up') + kpi(pct(st.maxDown), 'Steepest down') +
       kpi(Math.round(st.climb * FT) + ' ft', 'Total climb') + kpi(String(st.crossings), 'Crossings') + '</div>' +
@@ -2170,13 +2178,13 @@ function stopPlay(refit) {
   const b = $('prof-play'); if (b) b.textContent = 'Play';
   if (refit && routeLayers.length) map.fitBounds(L.featureGroup(routeLayers).getBounds(), { padding: [30, 30] });
 }
-// Play: the spot travels from where it is (or the start) to the destination in 15 to 45 seconds; the map zooms in and
-// keeps the spot in its middle part, and shows the whole route again at the end
+// Play: the spot travels from the start to the destination in 15 to 45 seconds, wherever a step or the graph left it;
+// the map zooms in and keeps the spot in its middle part, and shows the whole route again at the end
 function startPlay(prof, nodes) {
   stopPlay(false);
   const total = prof[prof.length - 1][0]; if (!(total > 0) || prof.length < 2) return;
   const dur = Math.min(45, Math.max(15, total / 120)) * 1000;
-  const m0 = scrubI != null && scrubI < prof.length - 1 ? prof[scrubI][0] : 0;
+  const m0 = 0;
   const t0 = performance.now() - (m0 / total) * dur;
   const b = $('prof-play'); if (b) b.textContent = 'Pause';
   const i0 = nearestProf(prof, m0);
