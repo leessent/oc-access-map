@@ -2391,7 +2391,8 @@ map.getContainer().addEventListener('click', e => {
 
 /* ---------- From and To: type an address, a place, a street or a village; searched inside the page ---------- */
 const ABBR = { dr: 'drive', rd: 'road', ave: 'avenue', av: 'avenue', blvd: 'boulevard', pkwy: 'parkway', pky: 'parkway', ct: 'court', ln: 'lane',
-  st: 'street', pl: 'place', cir: 'circle', ter: 'terrace', terr: 'terrace', trl: 'trail', sq: 'square', hwy: 'highway', e: 'east', w: 'west', n: 'north', s: 'south' };
+  st: 'street', saint: 'street', mt: 'mount', pl: 'place', cir: 'circle', ter: 'terrace', terr: 'terrace', trl: 'trail', sq: 'square', hwy: 'highway', e: 'east', w: 'west', n: 'north', s: 'south' };
+// "St." is Street or Saint: both spellings of Saint fold into the same word, so "st. jude" finds Saint Jude
 const normWords = s => String(s).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean).map(w => ABBR[w] || w);
 // a city named in a search puts places inside it first; its words then need not be in the place's name
 const CITY_Q = [['rancho santa margarita', ['ranchosantamargarita']], ['san juan capistrano', ['sanjuancapistrano']], ['huntington beach', ['huntington']],
@@ -2411,7 +2412,7 @@ function placeQuery(toks) {
   return { toks, kinds: null };
 }
 // every word of the search starts a word of the name (any order); words a name may leave out cost a little instead
-const OPT = new Set(['the', 'a', 'an', 'of', 'at', 'in', 'on', 'oc', 'ca', 'mall', 'plaza', 'center', 'centre', 'shopping', 'store', 'shop', 'dealer', 'dealership', 'company', 'inc', 'co']);
+const OPT = new Set(['the', 'a', 'an', 'of', 'at', 'in', 'on', 'oc', 'ca', 'mall', 'plaza', 'center', 'centre', 'shopping', 'store', 'shop', 'hospital', 'dealer', 'dealership', 'company', 'inc', 'co']);
 function tokMatch(key, toks) {
   const ws = ' ' + key + ' '; let miss = 0, hit = 0;
   for (const t of toks) { if (ws.includes(' ' + t)) hit++; else if (OPT.has(t)) miss++; else return -1; }
