@@ -2150,7 +2150,7 @@ function renderResult(r) {
     '<p class="rtitle">' + esc(state.from.label) + ' to ' + esc(state.to.label) + '</p>' +
     '<p class="rdist"><b>' + esc(fmtDist(st.len)) + '</b> · about ' + mins + ' min at 2.2 mph</p>' +
     '<div class="rbtns"><button type="button" class="btn" id="steps-btn" aria-expanded="false" aria-controls="steps-list"' + (steps.length ? '' : ' disabled') + '>' + LIST + 'Steps</button>' +
-      (navigator.geolocation && !EMBED ? '<button type="button" class="btn primary" id="nav-start">' + GO + 'Start</button>' : '') + '</div>' +
+      (navigator.geolocation ? '<button type="button" class="btn primary" id="nav-start">' + GO + 'Start</button>' : '') + '</div>' +
     '<ol class="steps" id="steps-list" hidden>' + steps.map((x, k) =>
       '<li><button type="button" data-k="' + k + '"' + (x.warn ? ' class="warn"' : '') + '><span class="ic" aria-hidden="true">' + x.icon + '</span><span>' +
       '<span class="t">' + esc(x.text) + '</span>' + (x.detail ? '<span class="d">' + esc(x.detail) + '</span>' : '') + '</span></button></li>').join('') + '</ol>' +
@@ -2782,7 +2782,10 @@ function navStart() {
   $('navbar').hidden = false;
   navRender();
   nav.watch = navigator.geolocation.watchPosition(navFix, err => {
-    if (err && err.code === 1) { nav.wait = false; nav.warn = 'Location is not allowed for this page, so guidance cannot follow you.'; navRender(); }
+    if (err && err.code === 1) {
+      nav.wait = false; nav.warn = EMBED ? 'Location can\u2019t be used inside this page.' : 'Location is not allowed for this page, so guidance cannot follow you.'; navRender();
+      if (EMBED) { const a = document.createElement('a'); a.href = FULL_URL; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Open the full map \u2197'; $('nav-warn').append(a); }
+    }
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { nav.wake = w; }).catch(() => {}); } catch (e) { /* the screen may sleep */ }
   if (window.matchMedia('(max-width: 820px)').matches) document.querySelector('.mapwrap').scrollIntoView({ block: 'start' });
