@@ -1,4 +1,4 @@
-<!doctype html><html data-theme="light"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html data-theme="light"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><meta name="apple-itunes-app" content="app-id=6844239034"></head><body>
 <meta charset="utf-8">
 <title>Orange County Access Map</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -820,8 +820,35 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
 #nav-end.done { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .medot { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,0.4); }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* launcher: what a small frame (a phone view of a page that embeds the map) shows instead of the app */
+.launcher { position: fixed; inset: 0; overflow: hidden; background: #dfe7df; font-family: var(--font); }
+.launcher img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lp-card { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 12px 14px 14px; border-radius: 14px;
+  background: rgba(255,255,255,0.94); box-shadow: 0 2px 14px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 8px; color: #16202a; }
+.lp-title { font-size: 1.15rem; font-weight: 700; line-height: 1.15; }
+.lp-sub { font-size: 0.86rem; line-height: 1.3; color: #3b4652; }
+.lp-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.lp-btn { flex: 1 1 120px; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid #2b47b3; color: #2b47b3; background: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.lp-btn.primary { background: #2b47b3; color: #fff; }
+.lp-btn:focus-visible { outline: 3px solid #2b47b3; outline-offset: 2px; }
+/* inside a large frame: the wheel scrolls the page until the map is clicked */
+.wheelhint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1000; pointer-events: none;
+  background: rgba(22,32,42,0.85); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 0.95rem; text-align: center; max-width: 80%; }
+.wheelhint[hidden] { display: none; }
 </style>
 
+<div class="launcher" id="launcher" hidden>
+  <img src="preview.webp" alt="">
+  <div class="lp-card">
+    <p class="lp-title">OC Access Map</p>
+    <p class="lp-sub">Sidewalk slopes and wheelchair routes in 34 Orange County cities.</p>
+    <div class="lp-btns">
+      <a class="lp-btn primary" href="https://leessent.github.io/oc-access-map/" target="_blank" rel="noopener">Open the map ↗</a>
+      <a class="lp-btn" id="lp-app" href="https://apps.apple.com/app/id6844239034" target="_blank" rel="noopener" hidden>Get the iPhone app</a>
+    </div>
+  </div>
+</div>
 <div class="app">
   <aside class="panel" aria-label="Area, route finder, measurements and map key">
     <header>
@@ -1005,6 +1032,16 @@ async function getJSON(path) {
 <script>
 (async function () {
 'use strict';
+/* ---------- inside another page (the SCI Forward site embeds the map) ---------- */
+const EMBED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const FULL_URL = 'https://leessent.github.io/oc-access-map/';
+if (EMBED && (innerWidth < 820 || innerHeight < 520)) {   // the app's own phone layout would be squeezed into the frame
+  document.querySelector('.app').hidden = true;
+  document.getElementById('launcher').hidden = false;
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (apple) document.getElementById('lp-app').hidden = false;
+  return;
+}
 /* ---------- villages (Area menu) and the groups of villages that phones load one at a time ---------- */
 const AREAS = JSON.parse(document.getElementById('regions').textContent || '{}');
 const GROUPS = AREAS.groups || [], VLIST = AREAS.villages || [];
@@ -1280,6 +1317,20 @@ const FitCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() {
   div.querySelector('button').addEventListener('click', () => map.fitBounds(areaBounds(area), { padding: [10, 10] }));
   return div; } });
 new FitCtl().addTo(map);
+if (EMBED) {
+  map.scrollWheelZoom.disable();
+  const el = map.getContainer(), hint = L.DomUtil.create('div', 'wheelhint', el);
+  hint.textContent = 'Click the map to zoom with the scroll wheel'; hint.hidden = true;
+  let hintT = 0;
+  const arm = () => { if (!map.scrollWheelZoom.enabled()) map.scrollWheelZoom.enable(); hint.hidden = true; };
+  el.addEventListener('pointerdown', arm);
+  el.addEventListener('mouseleave', () => map.scrollWheelZoom.disable());
+  el.addEventListener('wheel', e => {
+    if (map.scrollWheelZoom.enabled()) return;
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); arm(); return; }
+    hint.hidden = false; clearTimeout(hintT); hintT = setTimeout(() => { hint.hidden = true; }, 1500);
+  }, { passive: false });
+}
 if (FIRST_OV) map.setView([33.675, -117.83], 12); else map.fitBounds(areaBounds(area), { padding: [10, 10] });
 
 // Each canvas covers the whole map and swallows clicks for the panes below it, so only the
@@ -1910,7 +1961,15 @@ function locateFrom() {
     setEnd('from', { node: sn.node, label: 'My location', value: 'map' });
     map.setView([LAT[sn.node], LON[sn.node]], Math.max(map.getZoom(), 16));
     maybeRoute(true);
-  }, err => say(err && err.code === 1 ? 'Location is not allowed for this page. Allow it in the browser, or pick the start on the map.' : 'Could not get your location. Pick the start on the map instead.'),
+  }, err => {
+    if (err && err.code === 1 && EMBED) {
+      say('Your location can\u2019t be used inside this page. Pick the start on the map, or ');
+      const a = document.createElement('a'); a.href = FULL_URL; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'open the full map \u2197';
+      note.append(a, '.');
+      return;
+    }
+    say(err && err.code === 1 ? 'Location is not allowed for this page. Allow it in the browser, or pick the start on the map.' : 'Could not get your location. Pick the start on the map instead.');
+  },
   { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
 }
 $('pick-to').addEventListener('click', () => setPicking('to'));
@@ -2091,7 +2150,7 @@ function renderResult(r) {
     '<p class="rtitle">' + esc(state.from.label) + ' to ' + esc(state.to.label) + '</p>' +
     '<p class="rdist"><b>' + esc(fmtDist(st.len)) + '</b> · about ' + mins + ' min at 2.2 mph</p>' +
     '<div class="rbtns"><button type="button" class="btn" id="steps-btn" aria-expanded="false" aria-controls="steps-list"' + (steps.length ? '' : ' disabled') + '>' + LIST + 'Steps</button>' +
-      (navigator.geolocation ? '<button type="button" class="btn primary" id="nav-start">' + GO + 'Start</button>' : '') + '</div>' +
+      (navigator.geolocation && !EMBED ? '<button type="button" class="btn primary" id="nav-start">' + GO + 'Start</button>' : '') + '</div>' +
     '<ol class="steps" id="steps-list" hidden>' + steps.map((x, k) =>
       '<li><button type="button" data-k="' + k + '"' + (x.warn ? ' class="warn"' : '') + '><span class="ic" aria-hidden="true">' + x.icon + '</span><span>' +
       '<span class="t">' + esc(x.text) + '</span>' + (x.detail ? '<span class="d">' + esc(x.detail) + '</span>' : '') + '</span></button></li>').join('') + '</ol>' +
