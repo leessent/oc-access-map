@@ -1099,6 +1099,8 @@ let FIRST_OV = false;   // a first visit: the light Woodbury data, opened on all
   if (!REGBY.has(RID) && (!VSEL || !VBYSLUG.has(VSEL) || VBYSLUG.get(VSEL).group !== RID)) { const g = GROUPS.find(x => x.id === RID); VSEL = g ? g.villages[0] : null; }
 }
 const WHOLE = REGBY.has(RID), REG = WHOLE ? REGBY.get(RID) : null;
+// crossings missing from the map data at intersections (find_xings.py): [lat1e6, lon1e6, lat2e6, lon2e6] each
+const xingsP = getJSON('data/xings.json').catch(() => []);
 let D;
 { const emb = document.getElementById('app-data').textContent.trim();
   const box = document.getElementById('loading');
@@ -1160,6 +1162,20 @@ const CH = D.chains.map(([kind, main, dl, sl], ci) => {
   return { kind, main: !!main, ids, s: sl.map(v => v / 1000), len, dem: null, pv: PRIV.has(ci) };
 });
 D.chains = null;
+/* crossings missing from the map data: routed as unmarked crossings (curbs not recorded), not drawn or tappable */
+const UX_COST = 25;   // meters added to an unmarked crossing, on top of a crossing's own cost, so mapped ones win
+{ const XINGS = await xingsP, want = new Map(), lat6 = new Set();
+  for (const x of XINGS) { want.set(x[0] + ',' + x[1], -1); want.set(x[2] + ',' + x[3], -1); lat6.add(x[0]); lat6.add(x[2]); }
+  if (want.size) for (let i = 0; i < NN; i++) {
+    const la = Math.round(LAT[i] * 1e6); if (!lat6.has(la)) continue;
+    const k = la + ',' + Math.round(LON[i] * 1e6); if (want.get(k) === -1) want.set(k, i);
+  }
+  for (const x of XINGS) {
+    const a = want.get(x[0] + ',' + x[1]), b = want.get(x[2] + ',' + x[3]);
+    if (a === undefined || b === undefined || a < 0 || b < 0 || a === b) continue;
+    const d = dist(LAT[a], LON[a], LAT[b], LON[b]), sl = Math.max(-0.05, Math.min(0.05, (Z[b] - Z[a]) / d));
+    CH.push({ kind: K.CROSSING, main: true, ids: [a, b], s: [sl], len: [d], dem: null, pv: false, ux: true });
+  } }
 // where each piece's slope comes from, one byte per piece: 1 lidar points (citywide builds list where lidar points
 // were fitted; every other piece there uses the USGS 1 m elevation model), 2 2018 lidar points, 4 the elevation model
 // made from 2018 lidar, 8 the elevation model although lidar was tried (bridges, too few ground points; group builds)
@@ -1443,7 +1459,7 @@ function buildNet(limit) {
   netGroups = []; netLimit = limit; buildRamp();
   const by = new Map();
   const runs = fn => CH.forEach(c => {
-    if (c.kind === K.GAP) return;   // streets beside a mapped sidewalk are not drawn
+    if (c.kind === K.GAP || c.ux) return;   // streets beside a mapped sidewalk and added crossings are not drawn
     const st = styleOf(c.kind), tail = '|' + (c.main ? 1 : 0) + '|' + (c.pv ? 1 : 0);
     if (st === 'steps' || st === 'nosw') { fn(c, st + '|-1' + tail, st, -1, 0, c.s.length); return; }
     const cls = SRC_MODE ? p => srcClass(c, p) : p => dispClass(c.s[p]);
@@ -1478,7 +1494,7 @@ const GW = Math.floor((gx1 - gx0) * MLON / GRID) + 1, GHT = Math.floor((gy1 - gy
 const cellIx = (x, y) => (x < 0 || y < 0 || x >= GW || y >= GHT) ? -1 : x * GHT + y;
 const GOFF = new Int32Array(GW * GHT + 1);
 const eachPieceCell = fn => CH.forEach((c, ci) => {
-  if (c.kind === K.GAP) return;   // not tappable
+  if (c.kind === K.GAP || c.ux) return;   // not tappable
   for (let p = 0; p < c.ids.length - 1; p++) {
     const a = c.ids[p], b = c.ids[p + 1];
     const ax = Math.floor((LON[a] - gx0) * MLON / GRID), ay = Math.floor((LAT[a] - gy0) * MLAT / GRID);
@@ -1808,7 +1824,8 @@ function edgeCost(c, p, dir, o) {
   const s = c.s[p] * dir, up = Math.max(0, s), dn = Math.max(0, -s);
   if (up > o.maxUp + 1e-9 || dn > o.maxDown + 1e-9) return Infinity;
   const pen = 1 + 6 * Math.pow(up / o.maxUp, 2) + 3 * Math.pow(dn / o.maxDown, 2);
-  return c.len[p] * kf * pen + (c.kind === K.CROSSING ? 2 : 0);
+  // a crossing piece counts 15 m more (curb ramps and a wait), as in the iPhone app; an unmarked one 25 m more again
+  return c.len[p] * kf * pen + (c.kind === K.CROSSING ? 15 : 0) + (c.ux ? UX_COST : 0);
 }
 function dijkstraMulti(seeds, dst, o) {   // seeds: [[node, starting cost]]; dst -1 = everything reachable
   const dd = new Float64Array(NN).fill(Infinity), prev = new Int32Array(NN).fill(-1), viaC = new Int32Array(NN), viaP = new Int32Array(NN), viaD = new Int8Array(NN);
