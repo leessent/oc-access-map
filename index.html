@@ -1526,6 +1526,18 @@ function nearestPiece(la, lo, maxM, filter) {
   }
   return best;
 }
+/* short steep spots on the pieces they sit on (fraction, the steepest spot on each piece) */
+const SPOT = new Float32Array(NPIECE);
+for (const [la, lo, pc, kind] of (D.steep3 || [])) {
+  const hit = nearestPiece(la, lo, 4, c => c.kind === kind && !c.ux);
+  if (hit) { const i = CH[hit.ci].po + hit.p; if (pc / 100 > SPOT[i]) SPOT[i] = pc / 100; }
+}
+// a spot steeper than the lower of the two limits (3 m spots have no reliable direction) counts 50 m more for
+// every percent over it, at most 1 km: routes go around it when a reasonable way around exists
+function spotCost(c, p, o) {
+  const sp = SPOT[c.po + p], lim = Math.min(o.maxUp, o.maxDown);
+  return sp > lim && lim < 1 ? Math.min(1000, 5000 * (sp - lim)) : 0;   // not for the loose search that draws gaps
+}
 
 /* village outlines and names */
 const outlineLayers = VILLAGES.map(v => { const l = L.polygon(v.rings, { renderer: rOutline, interactive: false, fill: false, weight: 2 }); l._name = v.name; return l.addTo(map); });
@@ -1825,7 +1837,7 @@ function edgeCost(c, p, dir, o) {
   if (up > o.maxUp + 1e-9 || dn > o.maxDown + 1e-9) return Infinity;
   const pen = 1 + 6 * Math.pow(up / o.maxUp, 2) + 3 * Math.pow(dn / o.maxDown, 2);
   // a crossing piece counts 15 m more (curb ramps and a wait), as in the iPhone app; an unmarked one 25 m more again
-  return c.len[p] * kf * pen + (c.kind === K.CROSSING ? 15 : 0) + (c.ux ? UX_COST : 0);
+  return c.len[p] * kf * pen + (c.kind === K.CROSSING ? 15 : 0) + (c.ux ? UX_COST : 0) + spotCost(c, p, o);
 }
 function dijkstraMulti(seeds, dst, o) {   // seeds: [[node, starting cost]]; dst -1 = everything reachable
   const dd = new Float64Array(NN).fill(Infinity), prev = new Int32Array(NN).fill(-1), viaC = new Int32Array(NN), viaP = new Int32Array(NN), viaD = new Int8Array(NN);
@@ -2120,6 +2132,7 @@ function revealResult() {
 }
 function summarize(r) {
   let len = 0, climb = 0, drop = 0, maxUp = 0, maxDown = 0, street = 0, gap = 0, lot = 0, priv = 0, crossings = 0, flagged = 0, lastKind = -1;
+  let spots = 0, spotMax = 0; const spotLim = Math.min(state.up, state.down) / 100;
   const prof = [[0, Z[r.nodes[0]], 0]];
   r.edges.forEach(([ci, p, dir], i) => {
     const c = CH[ci], L_ = c.len[p], s = c.s[p] * dir;
@@ -2131,10 +2144,11 @@ function summarize(r) {
     if (c.pv) priv += L_;
     if (c.kind === K.CROSSING && lastKind !== K.CROSSING) crossings++;
     if (Math.abs(s) > 0.15) flagged += L_;
+    const sp = SPOT[c.po + p]; if (sp > spotLim) { spots++; if (sp > spotMax) spotMax = sp; }
     lastKind = c.kind;
     prof.push([len, Z[r.nodes[i + 1]], s]);
   });
-  return { len, climb, drop, maxUp, maxDown, street, gap, lot, priv, crossings, flagged, prof };
+  return { len, climb, drop, maxUp, maxDown, street, gap, lot, priv, crossings, flagged, spots, spotMax, prof };
 }
 
 /* ---------- panel rendering ---------- */
@@ -2159,6 +2173,8 @@ function renderResult(r) {
   if (st.gap > 20) notes.push(['Follows ' + fmtDist(st.gap) + ' of streets where the mapped sidewalk has a gap. The sidewalk is probably there but is not joined up in OpenStreetMap.', false]);
   if (st.lot > 20) notes.push(['Crosses ' + fmtDist(st.lot) + ' of parking lots or driveways, shared with cars.', false]);
   if (st.flagged > 0) notes.push(['Passes a spot where the elevation data reads over 15%. Check it in person.', true]);
+  if (st.spots === 1) notes.push(['Passes a short steep spot over your limit (' + pct(st.spotMax) + ' across about 10 ft, a pink dot on the map). It may be a curb ramp or a driveway dip. Check it in person.', true]);
+  if (st.spots > 1) notes.push(['Passes ' + st.spots + ' short steep spots over your limit (up to ' + pct(st.spotMax) + ' across about 10 ft, pink dots on the map). They may be curb ramps or driveway dips. Check them in person.', true]);
   const curbs = curbsOf(r), steps = stepsFor(r, curbs), ct = curbText(curbs);
   const noteHTML = list => list.map(([t, w]) => '<p class="note' + (w ? '' : ' plain') + '">' + esc(t) + '</p>').join('');
   const LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>';
