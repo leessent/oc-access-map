@@ -2133,6 +2133,7 @@ function revealResult() {
 function summarize(r) {
   let len = 0, climb = 0, drop = 0, maxUp = 0, maxDown = 0, street = 0, gap = 0, lot = 0, priv = 0, crossings = 0, flagged = 0, lastKind = -1;
   let spots = 0, spotMax = 0; const spotLim = Math.min(state.up, state.down) / 100;
+  let fromPoints = 0, fromModel = 0, unmarked = 0;
   const prof = [[0, Z[r.nodes[0]], 0]];
   r.edges.forEach(([ci, p, dir], i) => {
     const c = CH[ci], L_ = c.len[p], s = c.s[p] * dir;
@@ -2145,10 +2146,11 @@ function summarize(r) {
     if (c.kind === K.CROSSING && lastKind !== K.CROSSING) crossings++;
     if (Math.abs(s) > 0.15) flagged += L_;
     const sp = SPOT[c.po + p]; if (sp > spotLim) { spots++; if (sp > spotMax) spotMax = sp; }
+    if (c.ux) unmarked++; else if (pieceDem(c, p)) fromModel += L_; else fromPoints += L_;
     lastKind = c.kind;
     prof.push([len, Z[r.nodes[i + 1]], s]);
   });
-  return { len, climb, drop, maxUp, maxDown, street, gap, lot, priv, crossings, flagged, spots, spotMax, prof };
+  return { len, climb, drop, maxUp, maxDown, street, gap, lot, priv, crossings, flagged, spots, spotMax, fromPoints, fromModel, unmarked, prof };
 }
 
 /* ---------- panel rendering ---------- */
@@ -2174,6 +2176,10 @@ function renderResult(r) {
   if (st.lot > 20) notes.push(['Crosses ' + fmtDist(st.lot) + ' of parking lots or driveways, shared with cars.', false]);
   if (st.flagged > 0) notes.push(['Passes a spot where the elevation data reads over 15%. Check it in person.', true]);
   if (st.spots === 1) notes.push(['Passes a short steep spot over your limit (' + pct(st.spotMax) + ' across about 10 ft, a pink dot on the map). It may be a curb ramp or a driveway dip. Check it in person.', true]);
+  if (st.unmarked === 1) notes.push(['Crosses once where OpenStreetMap has no crossing mapped. It was added where the sidewalks meet at an intersection, so check that you can cross there.', true]);
+  if (st.unmarked > 1) notes.push(['Crosses ' + st.unmarked + ' times where OpenStreetMap has no crossing mapped. These were added where the sidewalks meet at an intersection, so check that you can cross there.', true]);
+  { const tot = st.fromPoints + st.fromModel, m = tot > 0 ? Math.round(100 * st.fromModel / tot) : 0;
+    if (m >= 1) notes.push(['Slopes on this route: ' + (100 - m) + '% from lidar points, ' + m + '% from the 1 m elevation model, which is less detailed.', false]); }
   if (st.spots > 1) notes.push(['Passes ' + st.spots + ' short steep spots over your limit (up to ' + pct(st.spotMax) + ' across about 10 ft, pink dots on the map). They may be curb ramps or driveway dips. Check them in person.', true]);
   const curbs = curbsOf(r), steps = stepsFor(r, curbs), ct = curbText(curbs);
   const noteHTML = list => list.map(([t, w]) => '<p class="note' + (w ? '' : ' plain') + '">' + esc(t) + '</p>').join('');
