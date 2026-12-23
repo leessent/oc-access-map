@@ -973,10 +973,10 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
         <summary>How slopes are estimated</summary>
         <ul class="plain small">
           <li>Sidewalks, paths, crossings and streets come from OpenStreetMap. Where a street has no sidewalk drawn, the route follows the street line and assumes a sidewalk exists (dashed lines).</li>
-          <li>Slopes come from USGS lidar flown in 2023 (CaliforniaGaps project). Each line is cut into pieces of 5&nbsp;m or less. For each piece, the ground points within 1&nbsp;m of the line over a 10&nbsp;m window are fitted with a straight line, and its rise is the slope. Where the lidar fit fails (bridges, too few points), the same window is fitted to the USGS 1&nbsp;m bare-earth elevation model made from the same lidar. The popup says which source a piece uses. The 10&nbsp;m window is about one ADA ramp run: the 2010 ADA Standards cap a run at a 30-inch rise, which takes 30&nbsp;ft at 1:12. OpenStreetMap lines sit about 1.4&nbsp;m off the lidar grid, so they were shifted to the spot where sidewalk surfaces fit best.</li><li>Short steep spots use the lidar points over a 3&nbsp;m window and mark anything over 8.3%.</li><li>Where the 2023 lidar does not reach, slopes come from 2018 USGS lidar points (SoCal Wildfires project), so construction since 2018 may not show there. Where no lidar has been downloaded yet (most of Orange and Villa Park, part of Laguna Niguel, the twelve north cities and the four south cities, added on Nov 29 and 30), slopes come from the USGS 1&nbsp;m elevation models. A few fringe parts of Irvine that neither covers (Shady Canyon, some northern open space) are left off the map.</li>
+          <li>Slopes come from USGS lidar flown in 2023 (CaliforniaGaps project). Each line is cut into pieces of 5&nbsp;m or less. For each piece, the ground points within 1&nbsp;m of the line over a 10&nbsp;m window are fitted with a straight line, and its rise is the slope. Where the lidar fit fails (bridges, too few points), the same window is fitted to the USGS 1&nbsp;m bare-earth elevation model made from the same lidar. The popup says which source a piece uses. The 10&nbsp;m window is about one ADA ramp run: the 2010 ADA Standards cap a run at a 30-inch rise, which takes 30&nbsp;ft at 1:12. OpenStreetMap lines sit about 1.4&nbsp;m off the lidar grid, so they were shifted to the spot where sidewalk surfaces fit best.</li><li>Short steep spots use the lidar points over a 3&nbsp;m window and mark anything over 8.3%. Routes compare each one with your uphill or downhill limit, whichever way you would be going.</li><li>How repeatable the slopes are: in a test on 12 square km from John Wayne Airport to north Santa Ana (December 2026), slopes measured separately from two passes of the plane differed by 0.2 percentage points for a typical sidewalk piece, and by less than 1 point for 95% of them. This shows that the lidar agrees with itself. It has not been checked against measurements on the ground yet.</li><li>Where a path passes under or over a bridge, the elevation data can catch the wrong level and show a wall that is not there. In those places (found December 2026) the slope comes from the ground on both sides instead.</li><li>Where the 2023 lidar does not reach, slopes come from 2018 USGS lidar points (SoCal Wildfires project), so construction since 2018 may not show there. Where no lidar has been downloaded yet (most of Orange and Villa Park, part of Laguna Niguel, the twelve north cities and the four south cities, added on Nov 29 and 30), slopes come from the USGS 1&nbsp;m elevation models. A few fringe parts of Irvine that neither covers (Shady Canyon, some northern open space) are left off the map.</li>
           <li>On bridges and overpasses, the lidar and the elevation model show the ground under the deck, so each bridge uses a straight line between the ground at its two ends.</li>
           <li>Slope cutoffs follow the 2010 ADA Standards: 2% (1:48, the most a level landing may slope), 5% (when a walkway counts as a ramp), 8.33% (1:12, the ramp maximum) and 12.5% (1:8, allowed only for short ramps in existing buildings).</li>
-          <li>The map cannot see cross slope, cracks, door thresholds or lips at curb ramps, and the 3&nbsp;m spots can miss or misplace very short features. Routes end at the nearest mapped path to a place, not at a checked door.</li>
+          <li>The map does not show cross slope: in the same test the two passes disagreed too much (about 1 point typically, up to 4 to 5) to judge a 2% limit. It also cannot see cracks, door thresholds or lips at curb ramps, and the 3&nbsp;m spots can miss or misplace very short features. Routes end at the nearest mapped path to a place, not at a checked door.</li>
         </ul>
       </details>
       <p class="small" style="margin-top:12px">Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (ODbL). Elevation: <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">USGS 3DEP</a> lidar point cloud (CA_CaliforniaGaps_B23) and bare-earth model, plus, where the 2023 lidar does not reach, the 2018 lidar point cloud and bare-earth model (CA_SoCal_Wildfires_B1_2018), and the 2023 Los Angeles bare-earth model (CA_LosAngeles_B23) at the northwest edge of Huntington Beach. City outline from OpenStreetMap. Irvine village outlines from the City of Irvine planning areas (City of Irvine GIS), with the Spectrum, UCI, Westpark and Quail Hill parts joined; outlines of the other seventeen cities from OpenStreetMap. Map data from a Geofabrik extract current to November 15, 2026; elevation downloaded November 15, 2026.</p>
@@ -1526,16 +1526,31 @@ function nearestPiece(la, lo, maxM, filter) {
   }
   return best;
 }
+if (D.steep3) D.steep3 = D.steep3.filter(s => s[2] < 60);   // 60% and over 3 m is a wall or a bank beside the path, not a path
 /* short steep spots on the pieces they sit on (fraction, the steepest spot on each piece) */
-const SPOT = new Float32Array(NPIECE);
+// and which way each one climbs, 1 = along the line, -1 = against it. The way comes from the ground heights 2.5 m
+// before and after the spot (checked against the lidar points on 89 spots: right every time)
+const SPOT = new Float32Array(NPIECE), SPOT_DIR = new Int8Array(NPIECE);
+function climbAt(c, p) {   // {up: 1 or -1, bearing: compass degrees toward the uphill side}
+  const at = [0]; for (let i = 0; i < c.len.length; i++) at.push(at[i] + c.len[i]);
+  const mid = (at[p] + at[p + 1]) / 2, zAt = x => {
+    x = Math.max(0, Math.min(at[at.length - 1], x));
+    let i = 0; while (i < c.len.length - 1 && at[i + 1] < x) i++;
+    const a = Z[c.ids[i]], b = Z[c.ids[i + 1]]; return c.len[i] > 0 ? a + (b - a) * (x - at[i]) / c.len[i] : a;
+  };
+  const dz = zAt(mid + 2.5) - zAt(mid - 2.5), up = (Math.abs(dz) > 0.01 ? dz : c.s[p]) >= 0 ? 1 : -1;
+  const a = c.ids[p], b = c.ids[p + 1];
+  const br = Math.atan2((LON[b] - LON[a]) * 92600 * up, (LAT[b] - LAT[a]) * 111320 * up) * 180 / Math.PI;
+  return { up, bearing: (br + 360) % 360 };
+}
 for (const [la, lo, pc, kind] of (D.steep3 || [])) {
   const hit = nearestPiece(la, lo, 4, c => c.kind === kind && !c.ux);
-  if (hit) { const i = CH[hit.ci].po + hit.p; if (pc / 100 > SPOT[i]) SPOT[i] = pc / 100; }
+  if (hit) { const c = CH[hit.ci], i = c.po + hit.p; if (pc / 100 > SPOT[i]) { SPOT[i] = pc / 100; SPOT_DIR[i] = climbAt(c, hit.p).up; } }
 }
-// a spot steeper than the lower of the two limits (3 m spots have no reliable direction) counts 50 m more for
-// every percent over it, at most 1 km: routes go around it when a reasonable way around exists
-function spotCost(c, p, o) {
-  const sp = SPOT[c.po + p], lim = Math.min(o.maxUp, o.maxDown);
+// a spot steeper than the limit for the way it is taken (up or down) counts 50 m more for every percent over it,
+// at most 1 km: routes go around it when a reasonable way around exists
+function spotCost(c, p, dir, o) {
+  const i = c.po + p, sp = SPOT[i], lim = SPOT_DIR[i] * dir > 0 ? o.maxUp : o.maxDown;
   return sp > lim && lim < 1 ? Math.min(1000, 5000 * (sp - lim)) : 0;   // not for the loose search that draws gaps
 }
 
@@ -1837,7 +1852,7 @@ function edgeCost(c, p, dir, o) {
   if (up > o.maxUp + 1e-9 || dn > o.maxDown + 1e-9) return Infinity;
   const pen = 1 + 6 * Math.pow(up / o.maxUp, 2) + 3 * Math.pow(dn / o.maxDown, 2);
   // a crossing piece counts 15 m more (curb ramps and a wait), as in the iPhone app; an unmarked one 25 m more again
-  return c.len[p] * kf * pen + (c.kind === K.CROSSING ? 15 : 0) + (c.ux ? UX_COST : 0) + spotCost(c, p, o);
+  return c.len[p] * kf * pen + (c.kind === K.CROSSING ? 15 : 0) + (c.ux ? UX_COST : 0) + spotCost(c, p, dir, o);
 }
 function dijkstraMulti(seeds, dst, o) {   // seeds: [[node, starting cost]]; dst -1 = everything reachable
   const dd = new Float64Array(NN).fill(Infinity), prev = new Int32Array(NN).fill(-1), viaC = new Int32Array(NN), viaP = new Int32Array(NN), viaD = new Int8Array(NN);
@@ -2132,7 +2147,7 @@ function revealResult() {
 }
 function summarize(r) {
   let len = 0, climb = 0, drop = 0, maxUp = 0, maxDown = 0, street = 0, gap = 0, lot = 0, priv = 0, crossings = 0, flagged = 0, lastKind = -1;
-  let spots = 0, spotMax = 0; const spotLim = Math.min(state.up, state.down) / 100;
+  let spots = 0, spotMax = 0, spotUp = true;
   let fromPoints = 0, fromModel = 0, unmarked = 0;
   const prof = [[0, Z[r.nodes[0]], 0]];
   r.edges.forEach(([ci, p, dir], i) => {
@@ -2145,12 +2160,12 @@ function summarize(r) {
     if (c.pv) priv += L_;
     if (c.kind === K.CROSSING && lastKind !== K.CROSSING) crossings++;
     if (Math.abs(s) > 0.15) flagged += L_;
-    const sp = SPOT[c.po + p]; if (sp > spotLim) { spots++; if (sp > spotMax) spotMax = sp; }
+    const sp = SPOT[c.po + p], su = SPOT_DIR[c.po + p] * dir > 0; if (sp > (su ? state.up : state.down) / 100) { spots++; if (sp > spotMax) { spotMax = sp; spotUp = su; } }
     if (c.ux) unmarked++; else if (pieceDem(c, p)) fromModel += L_; else fromPoints += L_;
     lastKind = c.kind;
     prof.push([len, Z[r.nodes[i + 1]], s]);
   });
-  return { len, climb, drop, maxUp, maxDown, street, gap, lot, priv, crossings, flagged, spots, spotMax, fromPoints, fromModel, unmarked, prof };
+  return { len, climb, drop, maxUp, maxDown, street, gap, lot, priv, crossings, flagged, spots, spotMax, spotUp, fromPoints, fromModel, unmarked, prof };
 }
 
 /* ---------- panel rendering ---------- */
@@ -2175,7 +2190,7 @@ function renderResult(r) {
   if (st.gap > 20) notes.push(['Follows ' + fmtDist(st.gap) + ' of streets where the mapped sidewalk has a gap. The sidewalk is probably there but is not joined up in OpenStreetMap.', false]);
   if (st.lot > 20) notes.push(['Crosses ' + fmtDist(st.lot) + ' of parking lots or driveways, shared with cars.', false]);
   if (st.flagged > 0) notes.push(['Passes a spot where the elevation data reads over 15%. Check it in person.', true]);
-  if (st.spots === 1) notes.push(['Passes a short steep spot over your limit (' + pct(st.spotMax) + ' across about 10 ft, a pink dot on the map). It may be a curb ramp or a driveway dip. Check it in person.', true]);
+  if (st.spots === 1) notes.push(['Passes a short steep spot over your limit (' + pct(st.spotMax) + (st.spotUp ? ' uphill' : ' downhill') + ' across about 10 ft, a pink dot on the map). It may be a curb ramp or a driveway dip. Check it in person.', true]);
   if (st.unmarked === 1) notes.push(['Crosses once where OpenStreetMap has no crossing mapped. It was added where the sidewalks meet at an intersection, so check that you can cross there.', true]);
   if (st.unmarked > 1) notes.push(['Crosses ' + st.unmarked + ' times where OpenStreetMap has no crossing mapped. These were added where the sidewalks meet at an intersection, so check that you can cross there.', true]);
   { const tot = st.fromPoints + st.fromModel, m = tot > 0 ? Math.round(100 * st.fromModel / tot) : 0;
@@ -2460,7 +2475,9 @@ function crossingPopup(la, lo, type, kerb) {
 }
 function steepPopup(la, lo, p, kind) {
   const hit = nearestPiece(la, lo, 6, c => c.kind !== K.NOSW && c.kind !== K.LINK);
-  const html = '<div class="pp"><h3>Short steep spot</h3><p><span class="sv">' + p.toFixed(1) + '%</span> over about 3&nbsp;m (10&nbsp;ft)</p>' +
+  const on = nearestPiece(la, lo, 4, c => c.kind === kind && !c.ux);
+  const way = on ? ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(climbAt(CH[on.ci], on.p).bearing / 45) % 8] : '';
+  const html = '<div class="pp"><h3>Short steep spot</h3><p><span class="sv">' + p.toFixed(1) + '%</span> over about 3&nbsp;m (10&nbsp;ft)' + (way ? ', going up toward the ' + way : '') + '</p>' +
     '<p>Found in the 2023 lidar points on this ' + esc((KIND_LABEL[kind] || 'path').toLowerCase()) + '. It may be a curb ramp, a driveway dip or a short ramp. ' +
     'The 10&nbsp;m slope on the map averages it out.</p><p class="hint">Steeper than the 1:12 ramp limit if it is real. Worth measuring in person.</p>' +
     (hit ? '<div class="btns"><button type="button" class="measure" data-measure="1" data-ci="' + hit.ci + '" data-p="' + hit.p + '" data-la="' + la + '" data-lo="' + lo + '">Measure here</button></div>' : '') + '</div>';
