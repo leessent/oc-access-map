@@ -967,7 +967,7 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
       <div class="legend" id="legend"></div>
     </section>
 
-    <section aria-labelledby="h-spots">
+    <section aria-labelledby="h-spots" id="spots-sec" hidden>
       <h2 id="h-spots">Spots to check in person</h2>
       <p class="small" style="margin-bottom:10px">The steepest readings in the elevation data. Some are real slopes; some come from walls, bridges or embankments next to the path. Measure them before trusting either way.</p>
       <ul class="spots" id="spots"></ul>
@@ -3147,8 +3147,11 @@ $('save-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.pre
 renderSaved();
 
 /* ---------- spots to check ---------- */
+// a work list for measuring in the field, not for visitors: shown only when the address has ?check
+const CHECKING = /[?&]check\b/.test(location.search);
+$('spots-sec').hidden = !CHECKING;
 const CANDS = [];
-CH.forEach(c => {
+if (CHECKING) CH.forEach(c => {
   if (!ROUTABLE.has(c.kind) || c.kind === K.LINK) return;
   c.s.forEach((s, p) => {
     if (Math.abs(s) <= 0.15) return;
@@ -3160,6 +3163,7 @@ CH.forEach(c => {
 CANDS.sort((x, y) => y.s - x.s);
 let SPOTS = [];
 function renderSpots() {
+  if (!CHECKING) return;
   SPOTS = [];
   for (const c of CANDS) {
     if (!c.v || !inArea(c.v)) continue;
