@@ -64,17 +64,20 @@ shell="""<!DOCTYPE html>
 <title>Orange County Access Map</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head><body>
 <script>
-let shown = null;
+let shown = null, V = '%s';
 window.ocamOpen = (hash, name) => {
   const f = document.createElement('iframe');
   f.title = 'Orange County Access Map'; f.allow = 'geolocation; fullscreen; clipboard-write'; if (name) f.name = name;
-  f.src = 'site-map.html?v=%s' + (hash || '');
+  f.src = 'site-map.html?v=' + V + (hash || '');
   const swap = () => { for (const q of document.querySelectorAll('iframe')) if (q !== shown) q.remove(); };   // the old map stays in front until the new one has something to show
   window.ocamReady = swap; f.onload = () => setTimeout(swap, 1500);
   shown = f; document.body.prepend(f);
 };
-ocamOpen(location.hash, '');
+// Browsers keep this small page for up to 10 minutes. Ask which map is the newest one, so an update shows on the next visit
+Promise.race([fetch('site-version.txt?t=' + Date.now(), { cache: 'no-store' }).then(q => q.ok ? q.text() : ''), new Promise(go => setTimeout(go, 1500, ''))]).catch(() => '')
+  .then(v => { if (/^[0-9a-f]{8}$/.test(String(v).trim())) V = v.trim(); ocamOpen(location.hash, ''); });
 </script></body></html>
 """
 import hashlib
-open(D+'/site.html','w',encoding='utf-8').write(shell.replace('v=%s','v='+hashlib.sha1(t.encode()).hexdigest()[:8]));print('site.html written')
+ver=hashlib.sha1(t.encode()).hexdigest()[:8];open(D+'/site-version.txt','w').write(ver+'\n')
+open(D+'/site.html','w',encoding='utf-8').write(shell.replace('%s',ver));print('site.html written')
