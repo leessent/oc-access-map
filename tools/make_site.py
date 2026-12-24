@@ -54,6 +54,7 @@ r("""  location.hash = reg ? reg.id : target.slug;
   location.hash = h;
   location.reload();
 """)
+r("const xingsP = getJSON(","requestAnimationFrame(() => requestAnimationFrame(() => { try { window.parent.ocamReady(); } catch (e) { /* not inside site.html */ } }));\nconst xingsP = getJSON(")
 open(D+'/site-map.html','w',encoding='utf-8').write(t);print('site-map.html',len(t))
 # Google Sites shows a blank box as soon as a page inside it navigates or reloads. site.html never does:
 # each area opens in a new frame, and the old frame goes away once the new one is there.
@@ -65,10 +66,12 @@ shell="""<!DOCTYPE html>
 <script>
 let shown = null;
 window.ocamOpen = (hash, name) => {
-  const f = document.createElement('iframe'), old = shown;
+  const f = document.createElement('iframe');
   f.title = 'Orange County Access Map'; f.allow = 'geolocation; fullscreen; clipboard-write'; if (name) f.name = name;
-  f.src = 'site-map.html?v=%s' + (hash || ''); f.onload = () => { if (old) old.remove(); };
-  shown = f; document.body.appendChild(f);
+  f.src = 'site-map.html?v=%s' + (hash || '');
+  const swap = () => { for (const q of document.querySelectorAll('iframe')) if (q !== shown) q.remove(); };   // the old map stays in front until the new one has something to show
+  window.ocamReady = swap; f.onload = () => setTimeout(swap, 1500);
+  shown = f; document.body.prepend(f);
 };
 ocamOpen(location.hash, '');
 </script></body></html>

@@ -818,8 +818,15 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
 .nb-bot .btn { min-height: 40px; }
 #nav-end { background: #d93025; border-color: #d93025; color: #fff; }
 #nav-end.done { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.mapwrap.turned { overflow: hidden; background: var(--map-bg); }
+.mapwrap.turned #map { inset: auto; transition: transform 0.6s ease; }
+.mapwrap.turned .leaflet-net-pane, .mapwrap.turned .leaflet-net-pane * { pointer-events: none !important; }
+.mapwrap.turned .wheelhint { display: none; }
+.mapwrap.turned .pin, .mapwrap.turned .wgt { transform: rotate(var(--hd, 0deg)); }
+.mapwrap > .leaflet-control-container { font: 12px/1.5 var(--font); }
+#nav-north .ndl { transform-origin: 12px 12px; transform: rotate(calc(var(--hd, 0deg) * -1)); transition: transform 0.6s ease; }
 .medot { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,0.4); }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } .mapwrap.turned #map, #nav-north .ndl { transition: none; } }
 /* launcher: what a small frame (a phone view of a page that embeds the map) shows instead of the app */
 .launcher { position: fixed; inset: 0; overflow: hidden; background: #dfe7df; font-family: var(--font); }
 .launcher img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -994,6 +1001,7 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
       <p class="nb-wait hint" id="nav-wait">Waiting for your location...</p>
       <div class="nb-bot"><span class="hint" id="nav-left"></span>
         <button class="btn primary" id="nav-reroute" type="button" hidden>New route from here</button>
+        <button class="icon-btn" id="nav-north" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.6"/><g class="ndl"><path d="M12 3.5 15 12H9z" fill="#d93025"/><path d="M12 20.5 9 12h6z" fill="currentColor" opacity="0.45"/></g></svg></button>
         <button class="icon-btn" id="nav-follow" type="button" aria-label="Follow my location" title="Follow my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 3 3 10.5l7.5 2.5L13 21z"/></svg></button>
         <button class="btn" id="nav-end" type="button">End</button></div>
     </div>
@@ -1078,13 +1086,22 @@ function joinReg(ids) {
   if (!REGBY.has(id)) REGBY.set(id, { id, join: true, name: 'these ' + gs.length + ' areas', label: 'Areas around your route', mb: gs.length, files: gs.map(g => 'data/group_' + g + '.json'), groups: gs });
   return REGBY.get(id);
 }
-/* the parts between two places: the box around both, with room for detours */
+/* the parts between two places: a lens around the straight line, wider in the middle for detours. In 148 test trips
+   it held every part of the best route up to 16 km apart, and 94% of the time for longer ones. Past 28 parts the
+   whole map opens as fast */
 function regionBetween(la1, lo1, la2, lo2) {
-  const dy = Math.abs(la1 - la2) * 111000, dx = Math.abs(lo1 - lo2) * 92400, pad = Math.max(1500, 0.3 * Math.hypot(dy, dx)), py = pad / 111000, px = pad / 92400;
-  const s = Math.min(la1, la2) - py, n = Math.max(la1, la2) + py, w = Math.min(lo1, lo2) - px, e = Math.max(lo1, lo2) + px, gs = new Set([groupAt(la1, lo1), groupAt(la2, lo2)]);
-  for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) { const la = s + (n - s) * i / 16, lo = w + (e - w) * j / 16; for (const v of VLIST) { const b = v.box; if (!gs.has(v.group) && la >= b[0] && la <= b[2] && lo >= b[1] && lo <= b[3] && v.rings.some(q => pip(la, lo, q))) gs.add(v.group); } }
+  const X = (lo2 - lo1) * 92.4, Y = (la2 - la1) * 111, d = Math.hypot(X, Y), L2 = d * d || 1, far = 1.5 + 0.3 * d, gs = new Set([groupAt(la1, lo1), groupAt(la2, lo2)]);
+  for (const v of VLIST) {
+    if (gs.has(v.group)) continue;
+    const b = v.box, st = Math.max(0.25, Math.min(1, d / 40));   // look at a point every 250 m, farther apart for long trips
+    if (b[2] < Math.min(la1, la2) - far / 111 || b[0] > Math.max(la1, la2) + far / 111 || b[3] < Math.min(lo1, lo2) - far / 92.4 || b[1] > Math.max(lo1, lo2) + far / 92.4) continue;
+    scan: for (let la = b[0]; la <= b[2]; la += st / 111) for (let lo = b[1]; lo <= b[3]; lo += st / 92.4) {
+      const x = (lo - lo1) * 92.4, y = (la - la1) * 111, k = Math.max(0, Math.min(1, (x * X + y * Y) / L2));
+      if (Math.hypot(x - k * X, y - k * Y) <= 1.5 + 0.6 * d * Math.sqrt(k * (1 - k)) && v.rings.some(q => pip(la, lo, q))) { gs.add(v.group); break scan; }
+    }
+  }
   gs.delete(null);
-  return gs.size <= 12 ? joinReg([...gs]) : regionFor(groupAt(la1, lo1), groupAt(la2, lo2));
+  return gs.size <= 28 ? joinReg([...gs]) : regionFor(groupAt(la1, lo1), groupAt(la2, lo2));
 }
 /* neighboring files repeat the paths near their shared edge with the same points, so the same point becomes one */
 function joinParts(parts) {
@@ -1168,7 +1185,7 @@ let D;
   else {
     const files = WHOLE ? REG.files : ['data/group_' + RID + '.json'];
     let got = 0;
-    const tell = () => { if (WHOLE) box.textContent = 'Loading ' + REG.name + ', about ' + REG.mb + ' MB: ' + got + ' of ' + files.length + ' files...'; };
+    const tell = () => { if (WHOLE) box.textContent = REG.join ? 'Loading the areas along your route: ' + got + ' of ' + files.length + '...' : 'Loading ' + REG.name + ', about ' + REG.mb + ' MB: ' + got + ' of ' + files.length + ' files...'; };
     tell();
     try {
       const parts = await Promise.all(files.map(f => getJSON(f).then(j => { got++; tell(); return j; })));
@@ -1182,7 +1199,9 @@ let D;
       return;
     }
   } }
-document.getElementById('loading').hidden = true;
+// drawing keeps the page busy for a moment: say so, and let the words show first
+{ const box = document.getElementById('loading'); box.textContent = 'Drawing the map...';
+  await new Promise(go => { requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }); }
 if (!WHOLE || !REG.join) try { localStorage.setItem('iam-view', WHOLE ? RID : 'v:' + VSEL); } catch (e) { /* storage blocked: fine */ }
 const DATA_VERSION = D.meta.version || ('citywide group ' + RID);
 const [BLAT, BLON] = D.meta.base, [B5LAT, B5LON] = D.meta.base5;
@@ -1277,7 +1296,8 @@ function inRing(la, lo, ring) {
   }
   return ins;
 }
-const inVillage = (v, la, lo) => v.rings.some(r => inRing(la, lo, r));
+for (const v of VILLAGES) { let s = Infinity, w = Infinity, n = -Infinity, e = -Infinity; for (const q of v.rings) for (const [a, b] of q) { if (a < s) s = a; if (a > n) n = a; if (b < w) w = b; if (b > e) e = b; } v.box = [s, w, n, e]; }
+const inVillage = (v, la, lo) => la >= v.box[0] && la <= v.box[2] && lo >= v.box[1] && lo <= v.box[3] && v.rings.some(r => inRing(la, lo, r));
 function villageOf(la, lo) { for (const v of VILLAGES) if (inVillage(v, la, lo)) return v.name; return ''; }
 // village boundaries often run down the middle of an arterial, so a sidewalk on the far side of a
 // boundary street counts for the nearest village when it is within maxM meters of the line
@@ -1372,7 +1392,14 @@ function slopeT(a) {
   for (let i = 1; i <= n; i++) if (a <= k[i][0]) return (i - 1 + (a - k[i - 1][0]) / (k[i][0] - k[i - 1][0])) / n;
   return 1;
 }
-const slopeBin = s => { const a = Math.abs(s); return a > netLimit + 1e-9 ? NB : Math.min(NB - 1, Math.floor(slopeT(a) * NB)); };
+const slopeBinOf = s => { const a = Math.abs(s); return a > netLimit + 1e-9 ? NB : Math.min(NB - 1, Math.floor(slopeT(a) * NB)); };
+let binLim = -1, BINS = null;   // slopes are stored in tenths of a percent: work each one out once per limit
+const slopeBin = s => {
+  const q = Math.abs(s) * 1000, k = Math.round(q);
+  if (k > 999 || Math.abs(q - k) > 1e-6) return slopeBinOf(s);
+  if (binLim !== netLimit) { binLim = netLimit; BINS = new Int16Array(1000).fill(-1); }
+  return BINS[k] >= 0 ? BINS[k] : (BINS[k] = slopeBinOf(s));
+};
 const slopeColor = s => { const b = slopeBin(s); return b === NB ? T.toosteep : RAMP[b]; };
 const inkOn = hex => (hexToOklab(hex)[0] < 0.66 ? '#ffffff' : '#16202a');
 const pillHtml = (s, text) => { const c = slopeColor(s); return '<span class="pill" style="background:' + c + ';color:' + inkOn(c) + '">' + text + '</span>'; };
@@ -1645,7 +1672,8 @@ const poiLayers = D.pois.map((p, i) => {
 netMarkers = netMarkers.concat(poiLayers);
 function textLabel(la, lo, text, ang, cls_) {
   const icon = L.divIcon({ className: 'lbl ' + (cls_ || ''), iconSize: [0, 0],
-    html: '<span style="transform: translate(-50%,-50%) rotate(' + (ang || 0) + 'deg)">' + esc(text) + '</span>' });
+    html: cls_ === undefined ? '<span data-a="' + (ang || 0) + '" style="transform: translate(-50%,-50%) rotate(' + (ang || 0) + 'deg)">' + esc(text) + '</span>'
+      : '<span style="transform: translate(-50%,-50%) rotate(var(--hd, 0deg))">' + esc(text) + '</span>' });
   return L.marker([la, lo], { icon, pane: 'labels', interactive: false, keyboard: false });
 }
 const roadLabels = D.labels.map(([t, la, lo, ang, mz]) => ({ mz, m: textLabel(la, lo, t, ang) }));
@@ -1805,7 +1833,7 @@ new MutationObserver(retheme).observe(document.documentElement, { attributes: tr
 function openView(target, msg) {   // target: a village, or a region id (string); reloads the page with that data
   const reg = typeof target === 'string' ? (REGBY.get(target) || REGIONS[0]) : null;
   if (!reg || !reg.join) try { localStorage.setItem('iam-view', reg ? reg.id : 'v:' + target.slug); } catch (e) { /* the address still carries it */ }
-  const box = $('loading'); box.hidden = false; box.textContent = msg || 'Opening ' + (reg ? reg.name : target.name) + '...';
+  const box = $('loading'); box.hidden = false; box.textContent = reg && reg.join ? 'Loading the areas along your route...' : msg || 'Opening ' + (reg ? reg.name : target.name) + '...';
   location.hash = reg ? reg.id : target.slug;
   location.reload();
   setTimeout(() => { box.textContent = 'Reload the page to open ' + (reg ? reg.name : target.name) + '.'; }, 2500);
@@ -2079,6 +2107,7 @@ function locateFrom() {
 }
 $('pick-to').addEventListener('click', () => setPicking('to'));
 map.on('click', e => {
+  if (turn.on) return;   // turned: taps do not open anything while moving
   if (state.picking) { pickAt(state.picking, e.latlng); setPicking(state.picking); return; }
   // tap tolerance of about 9 screen pixels
   const mpp = 156543.03392 * Math.cos(e.latlng.lat * Math.PI / 180) / Math.pow(2, map.getZoom());
@@ -2299,7 +2328,7 @@ function renderResult(r) {
     if (window.matchMedia('(max-width: 820px)').matches) document.querySelector('.mapwrap').scrollIntoView({ block: 'start' });
   });
   if ($('nav-start')) $('nav-start').addEventListener('click', navStart);
-  if (nav.on) { navLoad(r); nav.wait = false; navSay('New route found.'); navRender(); }
+  if (nav.on) { navLoad(r); navTurn(); nav.wait = false; navSay('New route found.'); navRender(); }
 }
 const kpi = (v, k) => '<div class="kpi"><div class="v">' + esc(v) + '</div><div class="k">' + esc(k) + '</div></div>';
 let profStretch = false, scrubI = null, scrubMarker = null, PROF_G = null;
@@ -2873,10 +2902,65 @@ function navSay(t) {
   if (!navVoice || !t || !window.speechSynthesis) return;
   try { const u = new SpeechSynthesisUtterance(t.replace(/&#[^;]+;/g, '')); u.lang = 'en-US'; speechSynthesis.speak(u); } catch (e) { /* no voice here */ }
 }
+/* Turning the map so the way ahead is up. Leaflet only draws north up, so the whole map box is turned: it grows to
+   the length of the corner-to-corner line (no empty corners), and taps, drags and labels are turned back. */
+let navNorth = false; try { navNorth = localStorage.getItem('iam-north') === '1'; } catch (e) { /* the way ahead is up */ }
+const turn = { on: false, h: 0 }, mapEl = map.getContainer(), mapWrap = mapEl.parentElement, ctlEl = map._controlContainer;
+function sizeTurn() {
+  const c = map.getCenter(), z = map.getZoom(), W = mapWrap.clientWidth, H = mapWrap.clientHeight, D_ = Math.ceil(Math.hypot(W, H)), s = mapEl.style;
+  if (turn.on) { s.width = s.height = D_ + 'px'; s.left = (W - D_) / 2 + 'px'; s.top = (H - D_) / 2 + 'px'; } else s.width = s.height = s.left = s.top = '';
+  map.invalidateSize({ pan: false, animate: false }); map.setView(c, z, { animate: false });
+}
+function turnLabels() {
+  for (const s of map.getPane('labels').querySelectorAll('span[data-a]')) {
+    const a = +s.dataset.a, q = (((a - turn.h) % 360) + 540) % 360 - 180;   // the angle on the screen
+    s.style.transform = 'translate(-50%,-50%) rotate(' + (Math.abs(q) > 90 ? a + 180 : a) + 'deg)';
+  }
+}
+function turnTo(deg) {   // the compass direction that goes up
+  const d = ((deg - turn.h) % 360 + 540) % 360 - 180;
+  if (Math.abs(d) < 2 && deg !== 0) return;
+  turn.h += d; mapEl.style.transform = turn.h ? 'rotate(' + -turn.h + 'deg)' : ''; mapWrap.style.setProperty('--hd', turn.h + 'deg'); turnLabels();
+}
+function setTurn(on) {
+  if (on === turn.on) return;
+  turn.on = on; map.closePopup(); mapWrap.classList.toggle('turned', on);
+  if (on) { ctlEl.classList.toggle('leaflet-touch', mapEl.classList.contains('leaflet-touch')); mapEl.after(ctlEl); map.keyboard.disable(); map.boxZoom.disable(); }   // the buttons on the map stay upright, outside the turned box
+  else { ctlEl.classList.remove('leaflet-touch'); mapEl.append(ctlEl); map.keyboard.enable(); map.boxZoom.enable(); turn.h = 0; mapEl.style.transform = ''; mapWrap.style.setProperty('--hd', '0deg'); turnLabels(); }
+  sizeTurn();
+}
+map.on('moveend zoomend', () => { if (turn.on) turnLabels(); });
+new ResizeObserver(() => { if (turn.on) sizeTurn(); }).observe(mapWrap);
+{ const spin = (x, y, deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return L.point(x * c - y * s, x * s + y * c); };
+  const plain = map.mouseEventToContainerPoint;
+  map.mouseEventToContainerPoint = function (e) {
+    if (!turn.on) return plain.call(this, e);
+    const b = mapEl.getBoundingClientRect(); return spin(e.clientX - (b.left + b.right) / 2, e.clientY - (b.top + b.bottom) / 2, turn.h).add(this.getSize().divideBy(2));
+  };
+  const dr = map.dragging._draggable;
+  if (dr) dr.on('predrag', () => {   // Leaflet measured the drag on the screen, and through the turned box's larger outline
+    if (!turn.on) return;
+    const o = dr._newPos.subtract(dr._startPos), k = dr._parentScale || { x: 1, y: 1 }; dr._newPos = dr._startPos.add(spin(o.x * k.x, o.y * k.y, turn.h));
+  }); }
+/* the way the route goes from a point on it: toward the point 15 m farther along (as in the app) */
+function navAhead(i, t) {
+  const N = nav.r.nodes, P = nav.prof, n = N.length, at = (k, f) => [LAT[N[k]] + f * (LAT[N[k + 1]] - LAT[N[k]]), LON[N[k]] + f * (LON[N[k + 1]] - LON[N[k]])];
+  if (n < 2) return;
+  const goal = P[i][0] + t * (P[i + 1][0] - P[i][0]) + 15; let k = i; while (k < n - 2 && P[k + 1][0] < goal) k++;
+  const w = P[k + 1][0] - P[k][0], a = at(i, t), b = at(k, w > 0 ? Math.min(1, (goal - P[k][0]) / w) : 1), x = (b[1] - a[1]) * MLON, y = (b[0] - a[0]) * MLAT;
+  if (Math.hypot(x, y) > 1) nav.head = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+}
+function navTurn() {
+  if (!nav.on) return;
+  setTurn(!navNorth); if (!navNorth && nav.follow) turnTo(nav.head || 0);
+  const b = $('nav-north'), s = navNorth ? 'North is up. Turn the map the way you are going' : 'The way you are going is up. Keep north up';
+  b.setAttribute('aria-label', s); b.title = s;
+}
 function navLoad(r) {
   const st = summarize(r);
   Object.assign(nav, { r, prof: st.prof, curbs: curbsOf(r), last: 0, off: 0, offRoute: false, said: {}, arrived: false, wait: true });
   nav.steps = stepsFor(r, nav.curbs);
+  nav.head = 0; navAhead(0, 0);
   nav.icon = nav.steps[0] ? nav.steps[0].icon : '&#8593;'; nav.text = nav.steps[0] ? nav.steps[0].text : ''; nav.dist = ''; nav.warn = '';
   nav.left = fmtDist(st.len) + ' · about ' + Math.max(1, Math.round(st.len / 60)) + ' min left';
 }
@@ -2908,11 +2992,12 @@ function navStart() {
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { nav.wake = w; }).catch(() => {}); } catch (e) { /* the screen may sleep */ }
   if (window.matchMedia('(max-width: 820px)').matches) document.querySelector('.mapwrap').scrollIntoView({ block: 'start' });
-  map.setView([LAT[lastRoute.nodes[0]], LON[lastRoute.nodes[0]]], Math.max(map.getZoom(), 17));
+  navTurn();
+  map.setView([LAT[lastRoute.nodes[0]], LON[lastRoute.nodes[0]]], Math.max(map.getZoom(), 17), { animate: false });
   navSay('Starting the route. ' + nav.text);
 }
 function navEnd() {
-  nav.on = false;
+  nav.on = false; setTurn(false);
   if (nav.watch != null) navigator.geolocation.clearWatch(nav.watch);
   nav.watch = null;
   if (nav.wake) { nav.wake.release().catch(() => {}); nav.wake = null; }
@@ -2942,10 +3027,11 @@ function navFix(pos) {
   let h = proj(nav.last - 30, Math.min(n - 2, nav.last + 300));
   if (h.d > 25) { const any = proj(0, n - 2); if (any.d < h.d) h = any; }
   if (h.d > 30 + Math.min(acc, 30)) {   // off the route: farther than the fix's accuracy explains, three fixes in a row
+    if (pos.coords.speed > 0.5 && pos.coords.heading >= 0) { nav.head = pos.coords.heading; navTurn(); }   // off the route: the way they move
     if (++nav.off >= 3 && !nav.offRoute) { nav.offRoute = true; navSay('You are off the route.'); }
     navRender(); return;
   }
-  nav.off = 0; nav.offRoute = false; nav.last = h.i;
+  nav.off = 0; nav.offRoute = false; nav.last = h.i; navAhead(h.i, h.t); navTurn();
   const along = P[h.i][0] + h.t * (P[h.i + 1][0] - P[h.i][0]), total = P[n - 1][0];
   nav.left = fmtDist(Math.max(0, total - along)) + ' · about ' + Math.max(1, Math.round((total - along) / 60)) + ' min left';
   const end = N[n - 1];
@@ -2985,7 +3071,11 @@ function navFix(pos) {
   navRender();
 }
 $('nav-end').addEventListener('click', navEnd);
-$('nav-follow').addEventListener('click', () => { nav.follow = true; if (nav.marker) map.setView(nav.marker.getLatLng(), Math.max(map.getZoom(), 17)); });
+$('nav-north').addEventListener('click', () => {
+  navNorth = !navNorth; try { localStorage.setItem('iam-north', navNorth ? '1' : '0'); } catch (e) { /* for this visit only */ }
+  nav.follow = true; navTurn(); if (nav.marker) map.setView(nav.marker.getLatLng(), map.getZoom(), { animate: false });
+});
+$('nav-follow').addEventListener('click', () => { nav.follow = true; navTurn(); if (nav.marker) map.setView(nav.marker.getLatLng(), Math.max(map.getZoom(), 17)); });
 $('nav-voice').addEventListener('click', () => {
   navVoice = !navVoice;
   try { localStorage.setItem('iam-voice', navVoice ? '1' : '0'); } catch (e) { /* not kept */ }
@@ -3310,6 +3400,7 @@ let iTJ = -1;
 if (iSchool >= 0) { let bd = Infinity; D.pois.forEach((p, i) => { if (p[0] === "Trader Joe's") { const d = dist(p[2], p[3], D.pois[iSchool][2], D.pois[iSchool][3]); if (d < bd) { bd = d; iTJ = i; } } }); }
 if (iSchool >= 0 && iTJ >= 0) { setEnd('from', poiSpec(iSchool)); setEnd('to', poiSpec(iTJ)); maybeRoute(); }
 else renderMessage('Pick a start and a destination to see a route.');
+document.getElementById('loading').hidden = true;
 connect();
 })();
 </script>

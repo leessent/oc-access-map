@@ -6,10 +6,12 @@
 <script>
 let shown = null;
 window.ocamOpen = (hash, name) => {
-  const f = document.createElement('iframe'), old = shown;
+  const f = document.createElement('iframe');
   f.title = 'Orange County Access Map'; f.allow = 'geolocation; fullscreen; clipboard-write'; if (name) f.name = name;
-  f.src = 'site-map.html?v=43e9c8d2' + (hash || ''); f.onload = () => { if (old) old.remove(); };
-  shown = f; document.body.appendChild(f);
+  f.src = 'site-map.html?v=7addeeb3' + (hash || '');
+  const swap = () => { for (const q of document.querySelectorAll('iframe')) if (q !== shown) q.remove(); };   // the old map stays in front until the new one has something to show
+  window.ocamReady = swap; f.onload = () => setTimeout(swap, 1500);
+  shown = f; document.body.prepend(f);
 };
 ocamOpen(location.hash, '');
 </script></body></html>
