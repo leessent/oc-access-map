@@ -1,0 +1,202 @@
+<style>:root {--accent:#254f6c;--accent-soft:#e4edf3;--focus:#155f8e;--panel-2:#f5f8fa;--font:Arial, Helvetica, sans-serif;--bar:66px}
+body{font:1rem/1.48 var(--font);color:#26333c}
+.mapbar, .mapbar nav,.mapbar a,.mapbar button,.guide-title{display:flex;align-items:center}
+.mapbar{justify-content:space-between;gap:18px;padding:0 26px 0 22px;height:var(--bar);background:#f5f7f8;border-block:1px solid #dce3e7}
+.mapbar h1{font-size:1.48rem;line-height:1.12;letter-spacing:-.55px;color:#1b3b51;font-weight:500}
+.mapbar nav{gap:21px}
+.mapbar svg{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;width:17px;height:17px}
+.mapbar button,.mapbar a{gap:7px;font-weight:bold;font-size:.90625rem;color:#254f6c;background:none;border:0;padding:0;text-decoration:none;min-height:40px}
+.mapbar a:hover,.mapbar button:hover,.sample:hover,.back-route:hover{text-decoration:underline;text-underline-offset:4px}
+.mapbar .app-link{background:#254f6c;color:white;border-radius:4px;padding:5px 15px}
+.mapbar .app-link:hover{background:#183e57;text-decoration:none}
+.app{height:calc(100% - var(--bar));grid-template-columns:minmax(350px,398px) minmax(0,1fr)}
+.panel{padding:20px 21px 30px;gap:20px}
+.panel section,.panel header{flex:none}
+.panel .sub{font-size:1rem;line-height:1.5;color:#314c5e;margin:0 0 12px}
+.panel .hint,.panel .chk,.panel .small,.panel .note,.panel label.f,.card .sl,.panel .curbs{font-size:.89rem}
+.panel .f select,.panel .f input{font-size:1rem;border-radius:5px}
+.panel h2{font-size:.82rem;letter-spacing:1.15px;color:#435d70}
+.panel .card,.panel .btn,.panel .icon-btn,.panel .seg{border-radius:6px}
+.panel .city{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px}
+.panel .city select{background:#fff;color:#1f4359}
+.scope{border-left:3px solid #7d9fb3;padding-left:10px;margin-top:12px;color:#505e69;font-size:.89rem;line-height:1.45}
+.subhead{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;gap:10px}
+.subhead h2{margin:0}
+.sample,.back-route{border:none;padding:0;background:none;color:var(--accent);font-size:.875rem;font-weight:bold;min-height:32px}
+#result .curbs{font-size:.9375rem;color:#253e4e;background:#e9f3f7;border-left:3px solid #537c94;padding:10px 12px;margin:10px 0 0}
+#result .curbs.warn{background:#fcf3e5;color:#683d11;border-color:#ad6a1e}
+#result .outlook{font-size:.89rem;line-height:1.5;color:var(--muted);margin:9px 0 12px}
+#guide{background:#fff;color:#273744;box-sizing:border-box;border:none;padding:25px 30px 31px;width:min(540px,94vw);border-radius:6px;max-height:88vh}
+#guide::backdrop{background:#122d43a1}
+.guide-title{gap:12px;justify-content:space-between;border-bottom:1px solid #d6e0e7;padding-bottom:12px}
+.guide-title h2{font-size:1.55rem;line-height:1.2;text-transform:none;font-weight:400;letter-spacing:-.3px;color:var(--accent);margin:0}
+.guide-title button{width:38px;height:38px;background:none;border:0;color:var(--accent);font:1.8rem/1 Arial}
+#guide ol{padding:0 0 0 20px}
+#guide li{padding:3px 0 10px 7px}
+#guide p{color:#4c5c66;padding-top:13px;border-top:1px solid #d6e0e7;font-size:.9375rem}
+@media(max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:44% 56%}.mapbar{padding:0 14px}.mapbar nav{gap:15px}.mapbar h1{font-size:1.2rem}.panel{padding:16px}.panel .sub{font-size:.95rem}.panel .city select{font-size:.925rem}.panel .card{padding:12px}.panel .row{gap:5px}}
+@media(max-width:670px){:root{--bar:91px}.mapbar{flex-direction:column;justify-content:center;align-items:start;gap:6px}.mapbar nav{width:100%;justify-content:space-between;gap:7px}.mapbar button,.mapbar a{font-size:.82rem;min-height:36px;gap:4px}.mapbar .app-link{padding:3px 8px}.mapbar h1{font-size:1.24rem}.mapbar svg{width:15px;height:15px}#guide{padding:17px}.panel .subhead{margin:0 0 6px}.mapbar:has(#open-full[hidden]) nav{justify-content:start;gap:22px}}
+@media(max-width:364px){.mapbar{padding:0 10px}.mapbar svg{display:none}.mapbar button,.mapbar a{font-size:.77rem}.panel{padding:13px}.panel .seg button{padding-inline:4px}.panel .card{padding:10px}}
+@media(max-height:470px) and (max-width:820px) and (min-width:500px){:root{--bar:50px}.mapbar{flex-direction:row;align-items:center;justify-content:space-between}.mapbar h1{font-size:.95rem}.mapbar nav{width:auto}.mapbar svg{display:none}.app{grid-template-columns:47% minmax(0,1fr);grid-template-rows:100%}.panel{order:0}}
+</style><style>/* Keep the map, route controls, and map settings in the same document in both views. */
+body{background:#fff}
+.map-page{
+  width:min(1112px,calc(100% - 80px));margin:0 auto;
+  padding-top:clamp(25px,5.3cqh,58px);
+  height:100cqh;height:100cqh;display:grid;
+  grid-template-rows:max-content minmax(0,1fr) max-content;
+  padding-bottom:clamp(16px,3.5cqh,42px)
+}
+.map-page .mapbar{background:none;border:0;padding:0;margin-bottom:24px;height:auto;gap:18px;flex-direction:row;align-items:center;justify-content:space-between}
+.map-page .mapbar h1{font-size:clamp(1.8rem,2.65vw,2.45rem);color:#26333c;font-weight:400;letter-spacing:-.85px;line-height:1.18}
+.map-page .mapbar .sub{margin-top:10px;font-size:1rem;color:#4c5c66;line-height:1.5;max-width:600px}
+.map-page nav{flex:none;white-space:nowrap;gap:22px}
+.map-page .mapbar .app-link{background:none;padding:0;color:var(--accent);gap:5px}
+.map-page .mapbar .app-link:hover{background:none;text-decoration:underline}
+.map-page #open-full{padding:8px 16px;background:#184865;border:1px solid #184865;color:#fff;gap:8px;line-height:1.35;min-height:44px;border-radius:5px}
+.map-page #open-full:hover{background:#295e7b;text-decoration:none}
+.map-page #open-full:focus-visible{outline:2px solid #1c5276;outline-offset:3px}
+.map-page .app{height:auto;min-height:0;min-width:0;overflow:hidden;border:1px solid #cbd9e2;border-radius:9px}
+.map-page .app>*{min-height:0;min-width:0}
+.map-page .panel{gap:14px;padding:20px 21px}
+.map-page .scope{border:0;padding:0;color:#4c5c66;font-size:.9375rem;line-height:1.5;margin:15px 0 0}
+.map-page .scope strong{font-weight:600;color:#294e68}
+.map-page .bar-short,.map-page .exit-icon,.map-full .map-page .enter-icon,.map-full .map-page .sub,.map-full .map-page .scope{display:none}
+.map-full .map-page .exit-icon{display:block}
+.map-full .map-page{width:100%;height:100cqh;padding:0;grid-template-rows:auto minmax(0,1fr)}
+.map-full .map-page .mapbar{margin:0;padding:8px 22px}
+.map-full .map-page .mapbar h1{font-size:1.4rem}
+.map-full .map-page .app{border-radius:0;border-width:1px 0 0}
+@media(min-width:821px){
+ .map-page .app{grid-template-columns:clamp(352px,31vw,385px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+ .map-full .map-page .app{grid-template-columns:minmax(350px,398px) minmax(0,1fr)}
+}
+@media(max-width:1030px){
+ .map-page{width:calc(100% - 48px)}
+ .map-page nav{gap:16px}.map-page .bar-long{display:none}.map-page .bar-short{display:inline}
+}
+@media(max-width:820px){
+ .map-page{width:calc(100% - 36px);padding:24px 0 20px;grid-template-rows:max-content minmax(0,1fr) max-content}
+ .map-page .mapbar{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:15px}
+ .map-page .mapbar h1{font-size:1.82rem}
+ .map-page .mapbar .sub{margin-top:8px}
+ .map-page .mapbar nav{width:100%;justify-content:flex-start;gap:24px}
+ .map-page #open-full{margin-left:auto;padding:7px 13px;min-height:40px}
+ .map-page .panel{padding:15px 16px}
+ .map-full .map-page .mapbar{padding:8px 16px;gap:7px}
+ .map-page .app{grid-template-rows:45% 55%}
+}
+@media(max-width:560px){
+ .map-page .mapbar h1{font-size:clamp(1.37rem,6.6vw,1.7rem);letter-spacing:-.65px}
+ .map-page .mapbar .sub{font-size:.94rem;line-height:1.45}
+ .map-page .mapbar{gap:9px;margin-bottom:11px}
+ .map-page .mapbar nav{gap:14px}
+ .map-page .mapbar button,.map-page .mapbar a{font-size:.875rem}
+ .map-page #open-full{padding:6px 11px;gap:6px}
+ .map-page .scope{font-size:.875rem;margin-top:10px}
+ .map-page .panel{padding:12px;gap:10px}
+ .map-full .map-page .mapbar .bar-title{display:none}
+}
+@media(max-width:390px){
+ .map-page{width:calc(100% - 26px)}
+ .map-page .mapbar nav{gap:12px}
+ .map-page .mapbar .app-link svg,.map-full .map-page #open-full svg{display:none}
+ .map-page #open-full{padding-inline:9px}
+ .map-page .panel{padding-inline:10px}
+ .map-page .seg button{padding-inline:4px}
+ .map-page .card{padding:9px}
+}
+@media(max-width:350px){
+ .map-page .mapbar nav{gap:8px}.map-page #open-full{padding-inline:7px}
+ .map-page .mapbar #open-full svg{display:none}
+ .map-page .mapbar a,.map-page .mapbar button{font-size:.81rem}
+ .map-page .panel .subhead{flex-wrap:wrap;gap:0 8px}
+}
+@container contentpane (max-height:570px){
+ .map-page{padding:12px 0}
+ .map-page .mapbar .sub{display:none}
+ .map-page .mapbar{margin-bottom:10px}
+ .map-page .scope{margin-top:8px;font-size:.86rem}
+}
+@container contentpane (max-height:470px) and (min-width:500px) and (max-width:820px){
+ .map-page .mapbar{flex-direction:row;align-items:center}
+ .map-page .mapbar .bar-title h1{font-size:1.06rem}
+ .map-page .mapbar nav{width:auto;gap:14px}
+ .map-page .app{grid-template-columns:47% minmax(0,1fr);grid-template-rows:100%}
+ .map-page .panel{order:0;padding:10px}
+ .map-page .mapbar svg,.map-full .map-page #open-full svg{display:none}
+ .map-page .panel .subhead{flex-wrap:wrap;gap:2px}
+}
+@container contentpane (max-height:470px) and (max-width:660px){
+ .map-page .bar-title{display:none}
+ .map-page .mapbar nav{width:100%}
+}
+@media(min-width:861px){
+  html:not(.map-full) .map-page{width:min(clamp(1130px,calc(900px + 36cqh),1280px),calc(100% - 76px));padding-block:clamp(20px,4.3cqh,54px) clamp(19px,3.6cqh,44px)}
+  html:not(.map-full) .map-page .mapbar{margin-bottom:clamp(16px,2.6cqh,29px)}
+}
+@container contentpane (min-width:861px) and (max-height:610px){
+  html:not(.map-full) .map-page{padding-block:13px}
+  html:not(.map-full) .map-page .mapbar{margin-bottom:13px}
+  .map-page .mapbar h1{font-size:1.96rem}
+  .map-page .mapbar .sub{margin-top:4px}
+  .map-page .scope{margin-top:9px}
+  .map-page .panel{gap:10px;padding:13px 16px}
+}
+</style>
+<style>
+#sci-common-footer{display:block;position:static;clear:both;width:100%;max-width:none;margin:0;padding:28px 24px 0;box-sizing:border-box;background:#2d2d2d;color:#d0d3d6;font-family:Arial,sans-serif;text-align:center}
+#sci-common-footer *{box-sizing:border-box}
+#sci-common-footer h2{margin:0 0 10px;color:#fff;font:400 28px/1.25 Arial,sans-serif;letter-spacing:normal}
+#sci-common-footer .scif-description{max-width:none;margin:0 0 22px;padding:0;color:#d0d3d6;font:400 16px/1.5 Arial,sans-serif}
+#sci-common-footer .scif-links{display:flex;position:static;flex-wrap:wrap;justify-content:center;align-items:center;gap:14px 36px;width:100%;max-width:984px;margin:0 auto;padding:0;background:transparent}
+#sci-common-footer .scif-links a{display:inline-flex;align-items:center;justify-content:center;flex:0 1 168px;width:168px;max-width:100%;min-height:36px;margin:0;padding:6px 10px;border:1px solid #eadfda;border-radius:3px;background:transparent;color:#f4e9e4;font:700 14px/22px Arial,sans-serif;text-decoration:none;transition:background .15s,color .15s}
+#sci-common-footer .scif-links a:hover{background:#f4e9e4;color:#2d2d2d;border-color:#f4e9e4}
+#sci-common-footer .scif-links a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#sci-common-footer .scif-brand{max-width:none;margin:0;padding:26px 0 28px;color:#d0d3d6;font:400 14px/1.6 Arial,sans-serif;text-align:center}
+#sci-common-footer .scif-brand strong{color:#fff;font-weight:700}
+@media(max-width:640px){#sci-common-footer{padding-left:24px;padding-right:24px}
+#sci-common-footer h2{font-size:25px}
+#sci-common-footer .scif-links{max-width:320px;gap:12px}
+#sci-common-footer .scif-links a{flex-basis:100%;width:100%;max-width:320px}
+#sci-common-footer .scif-brand{max-width:360px;margin:0 auto;line-height:1.7}
+}
+@media(prefers-reduced-motion:reduce){#sci-common-footer .scif-links a{transition:none}
+}
+#sci-common-footer h2{text-transform:none} #sci-common-footer a{letter-spacing:normal}
+.sci-body{min-width:0;min-height:100vh;min-height:100dvh}
+html.map-full #sci-common-footer{display:none}
+body.map-shell{height:auto}
+.map-shell .sci-body{height:100vh;height:100dvh;container:contentpane / size;min-height:0}
+@media screen and (min-width:1032px) and (min-height:712px){
+html body{margin:0;padding:0;display:grid;grid-template-rows:minmax(0,1fr) auto;height:100vh;height:100dvh;overflow:hidden}
+body .sci-body{height:100%;min-height:0;overflow:auto;container:contentpane / size}
+body.map-shell .sci-body{height:100%;overflow:hidden}
+html body.map-shell{height:100vh;height:100dvh}
+html:has(#viewer[open]) .sci-body{overflow:hidden}
+}
+@media print{#sci-common-footer{display:none}.sci-body{min-height:0}}
+</style></head><body class="map-shell"><div class="sci-body"><main class="map-page">
+<header class="mapbar">
+  <div class="bar-title"><h1>Orange County Access Map</h1><p class="sub">Check sidewalk slopes and plan a wheelchair route across 34 cities.</p></div>
+  <nav aria-label="Map tools">
+    <button id="start-guide" type="button" aria-haspopup="dialog">How to use</button>
+    <a class="app-link" href="https://apps.apple.com/us/app/oc-access-map/id6844239034" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.8" y="2" width="12.4" height="20" rx="2.4"/><path d="M11 18.5h2"/></svg><span class="bar-long">Get the iPhone app</span><span class="bar-short">iPhone app</span></a>
+    <button id="open-full" aria-controls="map-tool" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" class="enter-icon"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" class="exit-icon"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></svg><span>Full map</span></button>
+  </nav>
+</header>
+<dialog id="guide" aria-labelledby="guide-title">
+  <div class="guide-title"><h2 id="guide-title">Plan a wheelchair route</h2><form method="dialog"><button autofocus aria-label="Close guide" value="close">×</button></form></div>
+  <ol>
+    <li><strong>Choose a city.</strong> Start in Irvine or pick another of the 34 cities. Zoom in and select a line to check the estimated slope.</li>
+    <li><strong>Choose your start and destination.</strong> Search for a place or address, or use the pin buttons to pick points on the map.</li>
+    <li><strong>Set your slope limits.</strong> Choose a chair type or adjust uphill and downhill limits. The route updates as you change them.</li>
+    <li><strong>Check crossings.</strong> Review any missing curb information or sidewalk gaps before leaving. A missing record means the curb condition is unknown.</li>
+  </ol>
+  <p>Slopes are estimates from public elevation data. Side slopes, construction, damaged surfaces and obstacles may be missing. Check local conditions before you go.</p>
+</dialog>
+<script>
+  const guide=document.getElementById('guide');
+  document.getElementById('start-guide').addEventListener('click',()=>guide.showModal());
+</script>
+<div class="app" id="map-tool">

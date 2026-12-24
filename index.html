@@ -2661,7 +2661,8 @@ function choose(which, r) {
   maybeRoute(true);
 }
 function goWith(target, ends, msg) {
-  try { localStorage.setItem('iam-pending', JSON.stringify({ ends })); } catch (e) { /* the area still opens, without the ends */ }
+  const keep = JSON.stringify({ ends });
+  try { localStorage.setItem('iam-pending', keep); } catch (e) { try { window.name = 'iam-pending:' + keep; } catch (err) { /* the area still opens, without the ends */ } }
   openView(target, msg);
 }
 addrNote.addEventListener('click', e => {
@@ -2673,6 +2674,7 @@ makeCombo('from'); makeCombo('to');
 /* ends carried over from before a reload */
 { let pend = null;
   try { pend = JSON.parse(localStorage.getItem('iam-pending') || 'null'); localStorage.removeItem('iam-pending'); } catch (e) { pend = null; }
+  if (String(window.name).startsWith('iam-pending:')) { try { pend = pend || JSON.parse(window.name.slice(12)); } catch (e) { /* none */ } window.name = ''; }
   const ends = !pend ? [] : Array.isArray(pend.ends) ? pend.ends : (typeof pend.la === 'number' ? [pend] : []);
   const ok = ends.filter(x => x && typeof x.la === 'number' && typeof x.lo === 'number' && inLoaded(x.la, x.lo));
   if (ok.length) setTimeout(() => {
