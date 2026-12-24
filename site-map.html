@@ -1275,6 +1275,64 @@ function villageAt(la, lo) {
   for (const v of VLIST) { const b = v.box, dy = Math.max(b[0] - la, 0, la - b[2]), dx = 0.83 * Math.max(b[1] - lo, 0, lo - b[3]), d = dx * dx + dy * dy; if (d < bd) { bd = d; best = v; } }
   return best;
 }
+/* a route between two parts of the map: the parts it needs are loaded and joined, instead of the whole map.
+   An id like join-7-8 names the parts. */
+function joinReg(ids) {
+  const gs = [...new Set(ids)].sort((a, b) => a - b), id = 'join-' + gs.join('-');
+  if (!REGBY.has(id)) REGBY.set(id, { id, join: true, name: 'these ' + gs.length + ' areas', label: 'Areas around your route', mb: gs.length, files: gs.map(g => 'data/group_' + g + '.json'), groups: gs });
+  return REGBY.get(id);
+}
+/* the parts between two places: the box around both, with room for detours */
+function regionBetween(la1, lo1, la2, lo2) {
+  const dy = Math.abs(la1 - la2) * 111000, dx = Math.abs(lo1 - lo2) * 92400, pad = Math.max(1500, 0.3 * Math.hypot(dy, dx)), py = pad / 111000, px = pad / 92400;
+  const s = Math.min(la1, la2) - py, n = Math.max(la1, la2) + py, w = Math.min(lo1, lo2) - px, e = Math.max(lo1, lo2) + px, gs = new Set([groupAt(la1, lo1), groupAt(la2, lo2)]);
+  for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) { const la = s + (n - s) * i / 16, lo = w + (e - w) * j / 16; for (const v of VLIST) { const b = v.box; if (!gs.has(v.group) && la >= b[0] && la <= b[2] && lo >= b[1] && lo <= b[3] && v.rings.some(q => pip(la, lo, q))) gs.add(v.group); } }
+  gs.delete(null);
+  return gs.size <= 12 ? joinReg([...gs]) : regionFor(groupAt(la1, lo1), groupAt(la2, lo2));
+}
+/* neighboring files repeat the paths near their shared edge with the same points, so the same point becomes one */
+function joinParts(parts) {
+  const out = { meta: Object.assign({}, parts[0].meta), nodes: [], z: [], chains: [], roads: [], road_names: [], areas: [], labels: [], pois: [], crossings: [], kerbs: [], steep3: [], villages: [], stats: {}, private: [], nolidar: [], dem18: [], lid18: [], lidar_runs: [] };
+  const at = new Map(), seenC = new Map(), seen = new Map(), names = new Map(), roi = out.meta.roi.slice(), all = { by_kind: {} };
+  let n = 0, pa = 0, pb = 0, pz = 0;
+  const once = (k, x, key) => { let s = seen.get(k); if (!s) seen.set(k, s = new Set()); if (s.has(key)) return; s.add(key); out[k].push(x); };
+  for (const d of parts) {
+    const cnt = d.nodes.length / 2, to = new Int32Array(cnt), fresh = []; let a = 0, b = 0, z = 0;
+    for (let i = 0; i < cnt; i++) {
+      a += d.nodes[2 * i]; b += d.nodes[2 * i + 1]; z += d.z[i];
+      const key = a * 4194304 + b, o = at.get(key);   // both stay under 2 million either way
+      if (o !== undefined) { to[i] = o; continue; }
+      to[i] = n; fresh.push(key, n); n++;
+      out.nodes.push(a - pa, b - pb); out.z.push(z - pz); pa = a; pb = b; pz = z;
+    }
+    for (let i = 0; i < fresh.length; i += 2) at.set(fresh[i], fresh[i + 1]);
+    const ch = new Int32Array(d.chains.length).fill(-1);
+    d.chains.forEach(([kind, main, dl, sl], ci) => {
+      let k = 0, p = 0; const nd = [], ids = [];
+      for (const x of dl) { k += x; const m = to[k]; ids.push(m); nd.push(m - p); p = m; }
+      const key = kind + ':' + ids.join(), had = seenC.get(key);
+      if (had !== undefined) { if (main) out.chains[had][1] = main; return; }   // connected in either part means connected
+      seenC.set(key, out.chains.length); ch[ci] = out.chains.length; out.chains.push([kind, main, nd, sl]);
+    });
+    for (const c of d.private || []) if (ch[c] >= 0) out.private.push(ch[c]);
+    for (const k of ['nolidar', 'dem18', 'lid18', 'lidar_runs']) for (const x of d[k] || []) if (ch[x[0]] >= 0) out[k].push([ch[x[0]], ...x.slice(1)]);
+    const nm = d.road_names.map(s => { if (!names.has(s)) { names.set(s, out.road_names.length); out.road_names.push(s); } return names.get(s); });
+    for (const x of d.roads) { const y = [x[0], x[1], x[2] >= 0 ? nm[x[2]] : x[2], ...x.slice(3)]; once('roads', y, y[0] + ':' + y[2] + ':' + y[1].join()); }
+    for (const x of d.areas) once('areas', x, x[0] + ':' + x[1].join());
+    for (const k of ['labels', 'crossings', 'kerbs', 'steep3']) for (const x of d[k] || []) once(k, x, x.join());
+    for (const x of d.pois) { const y = x.slice(); y[4] = to[x[4]]; once('pois', y, x[0] + ':' + x[2] + ':' + x[3]); }
+    for (const v of d.villages) once('villages', v, v.name);
+    for (const k of Object.keys(d.stats)) {
+      if (k !== 'all') { out.stats[k] = d.stats[k]; continue; }
+      for (const [q, v] of Object.entries(d.stats.all)) if (q !== 'by_kind') all[q] = typeof v === 'number' ? (all[q] || 0) + v : v;
+      for (const [q, v] of Object.entries(d.stats.all.by_kind || {})) all.by_kind[q] = v.map((x, i) => x + ((all.by_kind[q] || [])[i] || 0));
+    }
+    const m = d.meta.roi; roi[0] = Math.min(roi[0], m[0]); roi[1] = Math.min(roi[1], m[1]); roi[2] = Math.max(roi[2], m[2]); roi[3] = Math.max(roi[3], m[3]);
+    d.nodes = d.chains = d.areas = d.roads = null;
+  }
+  out.meta.roi = roi; out.stats.all = all;
+  return out;
+}
 const groupAt = (la, lo) => { const v = villageAt(la, lo); return v ? v.group : null; };
 /* a region id = one whole-map region (several files, for computers); a number = one group of villages (for phones) */
 /* a phone or tablet by its browser, not by the width of the window (a narrow window on a computer still gets the whole city) */
@@ -1289,7 +1347,8 @@ let FIRST_OV = false;   // a first visit: the light Woodbury data, opened on all
   const saved = null;
   const phone = isPhone();
   const inReg = (r, g) => REGBY.has(r) && REGBY.get(r).groups.includes(g);
-  if (REGBY.has(h)) RID = h;
+  if (/^join(-\d+)+$/.test(h)) { const gs = h.split('-').slice(1).map(Number).filter(g => GROUPS.some(x => x.id === g)); if (gs.length) RID = joinReg(gs).id; }
+  else if (REGBY.has(h)) RID = h;
   else if (h === 'all') RID = REGIONS[0].id;   // links from before regions
   else if (VBYSLUG.has(h)) { VSEL = h; RID = VBYSLUG.get(h).group; }
   else { const m = /^area-(\d+)$/.exec(h); if (m && GROUPS.some(g => g.id === +m[1])) RID = +m[1]; }
@@ -1303,6 +1362,7 @@ let FIRST_OV = false;   // a first visit: the light Woodbury data, opened on all
   if (!REGBY.has(RID) && (!VSEL || !VBYSLUG.has(VSEL) || VBYSLUG.get(VSEL).group !== RID)) { const g = GROUPS.find(x => x.id === RID); VSEL = g ? g.villages[0] : null; }
 }
 const WHOLE = REGBY.has(RID), REG = WHOLE ? REGBY.get(RID) : null;
+const PART = !WHOLE || !!REG.join, HERE = g => WHOLE ? REG.groups.includes(g) : g === RID;   // PART: not the whole map; HERE: is this group loaded
 // crossings missing from the map data at intersections (find_xings.py): [lat1e6, lon1e6, lat2e6, lon2e6] each
 const xingsP = getJSON('data/xings.json').catch(() => []);
 let D;
@@ -1316,7 +1376,7 @@ let D;
     tell();
     try {
       const parts = await Promise.all(files.map(f => getJSON(f).then(j => { got++; tell(); return j; })));
-      D = Object.assign({}, ...parts);
+      D = WHOLE && REG.join ? joinParts(parts) : Object.assign({}, ...parts);
       // arrays too big for one file come as <key>, <key>__2, <key>__3 ...: join them back in order
       for (const k of Object.keys(D).filter(k => /__\d+$/.test(k)).sort((a, b) => +a.split('__')[1] - +b.split('__')[1])) {
         const base = k.replace(/__\d+$/, ''); D[base] = D[base].concat(D[k]); delete D[k];
@@ -1327,7 +1387,7 @@ let D;
     }
   } }
 document.getElementById('loading').hidden = true;
-try { localStorage.setItem('iam-view', WHOLE ? RID : 'v:' + VSEL); } catch (e) { /* storage blocked: fine */ }
+if (!WHOLE || !REG.join) try { localStorage.setItem('iam-view', WHOLE ? RID : 'v:' + VSEL); } catch (e) { /* storage blocked: fine */ }
 const DATA_VERSION = D.meta.version || ('citywide group ' + RID);
 const [BLAT, BLON] = D.meta.base, [B5LAT, B5LON] = D.meta.base5;
 const ROI = D.meta.roi; // S, W, N, E
@@ -1892,11 +1952,11 @@ map.on('zoomend', applyStyles);
 var ovl = null, detCtl = null;
 function ovSync() {
   if (!ovl) return;
-  let on = false; try { on = !WHOLE && !SRC_MODE && Math.abs(netLimit - 0.083) < 1e-6 && map.getZoom() <= 13.5; } catch (e) { on = false; }
+  let on = false; try { on = PART && !SRC_MODE && Math.abs(netLimit - 0.083) < 1e-6 && map.getZoom() <= 13.5; } catch (e) { on = false; }
   if (on && !map.hasLayer(ovl)) ovl.addTo(map); else if (!on && map.hasLayer(ovl)) ovl.remove();
 }
 fetch('data/overview.json').then(r => (r.ok ? r.json() : null)).then(j => {
-  if (!j || !j.bounds || WHOLE) return;
+  if (!j || !j.bounds || !PART) return;
   ovl = L.imageOverlay('data/overview.png', j.bounds, { pane: 'ovl', interactive: false });
   ovSync();
 }).catch(() => { /* the overview is optional */ });
@@ -1909,12 +1969,12 @@ const DetCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
 function detSync() {
   if (!detCtl) return;
   const div = detCtl.getContainer();
-  const c = map.getCenter(), v = !WHOLE && map.getZoom() >= 13 ? villageAt(c.lat, c.lng) : null;
-  const show = !!v && v.group !== RID;
+  const c = map.getCenter(), v = PART && map.getZoom() >= 13 ? villageAt(c.lat, c.lng) : null;
+  const show = !!v && !HERE(v.group);
   div.hidden = !show;
   if (show && div._v !== v) { div._v = v; div.querySelector('button').textContent = 'Show details for ' + v.name; }
 }
-if (!WHOLE && VLIST.length) { detCtl = new DetCtl().addTo(map); map.on('moveend', detSync); detSync(); }
+if (PART && VLIST.length) { detCtl = new DetCtl().addTo(map); map.on('moveend', detSync); detSync(); }
 
 /* faint backdrop around the loaded data: streets, water, parks and town names from OpenStreetMap.
    On the whole-city view it covers what lies outside Irvine; on a phone, also the villages not loaded. */
@@ -1954,7 +2014,7 @@ new MutationObserver(retheme).observe(document.documentElement, { attributes: tr
 /* ---------- area picker: villages ---------- */
 function openView(target, msg) {   // target: a village, or a region id (string); reloads the page with that data
   const reg = typeof target === 'string' ? (REGBY.get(target) || REGIONS[0]) : null;
-  try { localStorage.setItem('iam-view', reg ? reg.id : 'v:' + target.slug); } catch (e) { /* the address still carries it */ }
+  if (!reg || !reg.join) try { localStorage.setItem('iam-view', reg ? reg.id : 'v:' + target.slug); } catch (e) { /* the address still carries it */ }
   const box = $('loading'); box.hidden = false; box.textContent = msg || 'Opening ' + (reg ? reg.name : target.name) + '...';
   const h = '#' + (reg ? reg.id : target.slug);
   try { if (window.parent !== window && window.parent.ocamOpen) { window.parent.ocamOpen(h, String(window.name)); return; } } catch (e) { /* not inside site.html */ }
@@ -1965,6 +2025,7 @@ function openView(target, msg) {   // target: a village, or a region id (string)
 { const sel = $('village'); sel.replaceChildren();
   if (VLIST.length) {
     const add = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); };
+    if (WHOLE && REG.join) add(sel, RID, REG.label);
     for (const r of REGIONS) add(sel, r.id, r.label + ' (about ' + r.mb + ' MB, slower)');
     { const og = document.createElement('optgroup'); og.label = 'Cities';
       CITY_NAMES.forEach(c => add(og, 'city:' + c, c));
@@ -2008,7 +2069,7 @@ function openView(target, msg) {   // target: a village, or a region id (string)
         parts.push('This map shows the ' + esc(cities(REG)) + '. ' + others.map(r => 'The ' + esc(cities(r)) + ' are on ' + esc(r.name) + '.').join(' '));
         others.forEach(r => btns.push(regBtn(r)));
       }
-      if (WHOLE && isPhone()) {
+      if (!PART && isPhone()) {
         parts.push('This view is about ' + REG.mb + ' MB and can be slow on a phone.');
         btns.push('<button type="button" id="area-lite">Load only the villages here</button>');
       }
@@ -2850,8 +2911,8 @@ function choose(which, r) {
     if (o) ends.push({ which: other, label: o.label, la: LAT[o.node], lo: LON[o.node] });
     if (o && groupAt(LAT[o.node], LON[o.node]) !== v.group) {
       // the two ends are in different parts of the map: a whole-map region holding both groups has both
-      const reg = regionFor(groupAt(LAT[o.node], LON[o.node]), v.group);
-      if (reg && !isPhone()) { goWith(reg.id, ends, 'Opening ' + reg.name + ' with ' + r.label + ' and ' + o.label + '...'); return; }
+      const reg = regionBetween(LAT[o.node], LON[o.node], r.la, r.lo);
+      if (reg && (!isPhone() || reg.mb <= 6)) { goWith(reg.id, ends, 'Opening ' + reg.name + ' with ' + r.label + ' and ' + o.label + '...'); return; }
       pendingGo = { v, ends, reg: reg ? reg.id : null };
       addrNote.innerHTML = esc(r.label) + ' and ' + esc(o.label) + ' are in different parts of the map. ' +
         (reg ? 'A route between them needs ' + esc(reg.name) + '.' : 'They are in different regions of the map, and routes between regions are not available yet.') +

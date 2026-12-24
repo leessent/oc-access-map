@@ -8,7 +8,7 @@ let shown = null;
 window.ocamOpen = (hash, name) => {
   const f = document.createElement('iframe'), old = shown;
   f.title = 'Orange County Access Map'; f.allow = 'geolocation; fullscreen; clipboard-write'; if (name) f.name = name;
-  f.src = 'site-map.html?v=f1b01ea9' + (hash || ''); f.onload = () => { if (old) old.remove(); };
+  f.src = 'site-map.html?v=43e9c8d2' + (hash || ''); f.onload = () => { if (old) old.remove(); };
   shown = f; document.body.appendChild(f);
 };
 ocamOpen(location.hash, '');
