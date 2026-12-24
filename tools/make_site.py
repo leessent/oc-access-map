@@ -1,4 +1,4 @@
-"""Builds site.html (the map as shown inside sciforward.org/access-map) from index.html.
+"""Builds site-map.html (the map as shown inside sciforward.org/access-map) and site.html (the frame around it) from index.html.
 Run it after every change to index.html:  python3 tools/make_site.py"""
 import os,re
 D=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,7 +32,13 @@ cut("    '<p class=\"hint\" style=\"margin-top:8px\">Slopes are estimated from U
 r("(curbs.raised ? ' warn'","(curbs.unknown || curbs.raised ? ' warn'")
 r("p.push(c.unknown + ' not recorded');","p.push(c.unknown + (c.unknown === 1 ? ' crossing with no curb information' : ' crossings with no curb information'));")
 r("'Curbs: ' + p.join","'Curb check \u00b7 ' + p.join")
-i=t.index("if (FIRST_OV) map.setView(");t=t[:i]+"new ResizeObserver(() => map.invalidateSize({ animate: false, debounceMoveend: true })).observe(map.getContainer());\n"+t[i:]
+i=t.index("if (FIRST_OV) map.setView(");t=t[:i]+"""// The site can start this page before its frame has a size. Hold the wanted view until there is room for it.
+{ const fit0 = map.fitBounds.bind(map), view0 = map.setView.bind(map), small = () => { const s = map.getSize(); return s.x < 60 || s.y < 60; };
+  let owed = null;
+  map.setView = (c, z, o) => { owed = null; return view0(c, z, o); };
+  map.fitBounds = (b, o) => { if (!small()) return fit0(b, o); view0(L.latLngBounds(b).getCenter(), 13, { animate: false }); owed = [b, o]; return map; };
+  new ResizeObserver(() => { map.invalidateSize({ animate: false, debounceMoveend: true }); if (owed && !small()) { const [b, o] = owed; owed = null; fit0(b, Object.assign({}, o, { animate: false })); } }).observe(map.getContainer()); }
+"""+t[i:]
 r("if (iSchool >= 0 && iTJ >= 0) { setEnd('from', poiSpec(iSchool)); setEnd('to', poiSpec(iTJ)); maybeRoute(); }\nelse renderMessage('Pick a start and a destination to see a route.');",
 """if (iSchool >= 0 && iTJ >= 0 && area === 'Irvine') {
   $('sample').hidden = false;
@@ -41,4 +47,31 @@ r("if (iSchool >= 0 && iTJ >= 0) { setEnd('from', poiSpec(iSchool)); setEnd('to'
 $('edit-route').onclick = () => { document.querySelector('.panel').scrollTop = 0; $('from-q').focus({ preventScroll: true }); };
 renderMessage('Choose a start and destination to see the route.');""")
 r('<title>','<meta name="robots" content="noindex"><link rel="canonical" href="https://leessent.github.io/oc-access-map/">\n<title>')
-open(D+'/site.html','w',encoding='utf-8').write(t);print('site.html',len(t))
+r("""  location.hash = reg ? reg.id : target.slug;
+  location.reload();
+""","""  const h = '#' + (reg ? reg.id : target.slug);
+  try { if (window.parent !== window && window.parent.ocamOpen) { window.parent.ocamOpen(h, String(window.name)); return; } } catch (e) { /* not inside site.html */ }
+  location.hash = h;
+  location.reload();
+""")
+open(D+'/site-map.html','w',encoding='utf-8').write(t);print('site-map.html',len(t))
+# Google Sites shows a blank box as soon as a page inside it navigates or reloads. site.html never does:
+# each area opens in a new frame, and the old frame goes away once the new one is there.
+shell="""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><link rel="canonical" href="https://leessent.github.io/oc-access-map/">
+<title>Orange County Access Map</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head><body>
+<script>
+let shown = null;
+window.ocamOpen = (hash, name) => {
+  const f = document.createElement('iframe'), old = shown;
+  f.title = 'Orange County Access Map'; f.allow = 'geolocation; fullscreen; clipboard-write'; if (name) f.name = name;
+  f.src = 'site-map.html?v=%s' + (hash || ''); f.onload = () => { if (old) old.remove(); };
+  shown = f; document.body.appendChild(f);
+};
+ocamOpen(location.hash, '');
+</script></body></html>
+"""
+import hashlib
+open(D+'/site.html','w',encoding='utf-8').write(shell.replace('v=%s','v='+hashlib.sha1(t.encode()).hexdigest()[:8]));print('site.html written')
