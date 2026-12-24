@@ -1549,12 +1549,14 @@ const roadGroups = [];
    As on AccessMap, anything steeper than the user's uphill limit gets its own class (5) and is drawn thin,
    red and dashed; the groups are rebuilt when that limit changes. */
 const styleOf = k => (k === K.STREET ? 'street' : k === K.LOT ? 'lot' : k === K.STEPS ? 'steps' : k === K.NOSW ? 'nosw' : 'solid');
+// tools for checking the map, not for visitors: shown only when the address has ?check
+const CHECKING = /[?&]check\b/.test(location.search);
 let netGroups = [], netMarkers = [];
-let showLots = (() => { try { return localStorage.getItem('iam-lots') !== '0'; } catch (e) { return true; } })();   // on unless the viewer turned it off
+let showLots = true; if (CHECKING) try { showLots = localStorage.getItem('iam-lots') !== '0'; } catch (e) { /* stays on */ }
 const LOT_Z = 15;   // complex roads, driveways and parking aisles appear from this zoom
 const dispClass = slopeBin;
 // "Color by where each slope comes from": 0 2023 lidar points, 1 2018 lidar points, 2 2023 1 m model, 3 2018 1 m model
-let SRC_MODE = false; try { SRC_MODE = localStorage.getItem('iam-src') === '1'; } catch (e) { SRC_MODE = false; }
+let SRC_MODE = false; if (CHECKING) try { SRC_MODE = localStorage.getItem('iam-src') === '1'; } catch (e) { SRC_MODE = false; }
 const SRCC = ['#2f6fd0', '#1f9e89', '#e08a2c', '#a05fc8'];
 const SRC_NAMES = [['2023 lidar points', 'Fitted to the ground points along the line'], ['2018 lidar points', 'Older survey; construction since 2018 may not show'],
   ['2023 1 m elevation model', 'Smoother; short steep spots can be missed'], ['2018 1 m elevation model', 'Smoother and older; lidar not downloaded here yet']];
@@ -2475,16 +2477,17 @@ function renderLegend() {
   rows.push([line(T.steps, '2 3', 4), 'Steps', 'Never used for routes']);
   rows.push([line(T.nosw, '1 5', 2.4), 'Street with no sidewalk', 'Tagged in OpenStreetMap']);
   rows.push(['<svg viewBox="0 0 38 12" aria-hidden="true"><circle cx="19" cy="6" r="4" fill="' + T.panel + '" stroke="' + T.ok + '" stroke-width="2"/></svg>', 'Crossing with a curb ramp recorded', 'Gray ring: curb not recorded. Zoom in to see crossings.']);
-  rows.push(['<svg viewBox="0 0 38 14" aria-hidden="true"><rect x="13" y="1" width="10" height="10" transform="rotate(45 18 6)" fill="' + RAMP[6] + '" stroke="' + T.fg + '" stroke-width="1.5"/></svg>', 'Field measurement', 'Colored by the slope you measured']);
+  if (CHECKING) rows.push(['<svg viewBox="0 0 38 14" aria-hidden="true"><rect x="13" y="1" width="10" height="10" transform="rotate(45 18 6)" fill="' + RAMP[6] + '" stroke="' + T.fg + '" stroke-width="1.5"/></svg>', 'Field measurement', 'Colored by the slope you measured']);
   rows.push(['<svg viewBox="0 0 38 12" aria-hidden="true"><circle cx="19" cy="6" r="4.5" fill="' + T.toosteep + '" stroke="' + T.panel + '" stroke-width="1.5"/></svg>', 'Short steep spot',
     'Over 8.3% for about 3 m (10 ft), such as a curb ramp, driveway dip or short ramp. Zoom in to see them.']);
   rows.push([line(T.fg, '6 6', 1.5), 'Village outline', 'From OpenStreetMap']);
   const srcBox = '<div class="legend" style="margin-bottom:6px">' + SRC_NAMES.map(([t, sub], i) => '<div class="lg">' + line(SRCC[i], null, 4) + '<div>' + esc(t) + '<small>' + esc(sub) + '</small></div></div>').join('') +
     '<small class="hint">Colored by source, not slope. Turn this off below to see slopes again.</small></div>';
-  $('legend').innerHTML = (SRC_MODE ? srcBox : ramp) + rows.map(([sym, t, s]) => '<div class="lg">' + sym + '<div>' + esc(t) + '<small>' + esc(s) + '</small></div></div>').join('') +
+  $('legend').innerHTML = (SRC_MODE ? srcBox : ramp) + rows.map(([sym, t, s]) => '<div class="lg">' + sym + '<div>' + esc(t) + '<small>' + esc(s) + '</small></div></div>').join('') + (!CHECKING ? '' :
     '<label class="chk" style="margin-top:8px"><input type="checkbox" id="show-src"' + (SRC_MODE ? ' checked' : '') + '> <span>Color by where each slope comes from<br><span class="hint">Lidar points or a 1 m elevation model. Model slopes are smoother and can miss short steep spots.</span></span></label>' +
     '<label class="chk" style="margin-top:8px"><input type="checkbox" id="show-steep"' + (showSteep ? ' checked' : '') + '> Show short steep spots</label>' +
-    '<label class="chk" style="margin-top:8px"><input type="checkbox" id="show-lots"' + (showLots ? ' checked' : '') + '> <span>Show driveways, parking aisles and roads inside complexes<br><span class="hint">They appear when you zoom in close. Routes can use them either way.</span></span></label>';
+    '<label class="chk" style="margin-top:8px"><input type="checkbox" id="show-lots"' + (showLots ? ' checked' : '') + '> <span>Show driveways, parking aisles and roads inside complexes<br><span class="hint">They appear when you zoom in close. Routes can use them either way.</span></span></label>');
+  if (!CHECKING) return;
   $('show-steep').addEventListener('change', e => { showSteep = e.target.checked; applyStyles(); });
   $('show-src').addEventListener('change', e => { SRC_MODE = e.target.checked; try { localStorage.setItem('iam-src', SRC_MODE ? '1' : '0'); } catch (err) { /* fine */ } buildNet(netLimit); applyStyles(); renderLegend(); });
   $('show-lots').addEventListener('change', e => { showLots = e.target.checked; try { localStorage.setItem('iam-lots', showLots ? '1' : '0'); } catch (err) { /* fine */ } buildNet(netLimit); applyStyles(); renderLegend(); });
@@ -3147,8 +3150,7 @@ $('save-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.pre
 renderSaved();
 
 /* ---------- spots to check ---------- */
-// a work list for measuring in the field, not for visitors: shown only when the address has ?check
-const CHECKING = /[?&]check\b/.test(location.search);
+// a work list for measuring in the field (see CHECKING)
 $('spots-sec').hidden = !CHECKING;
 const CANDS = [];
 if (CHECKING) CH.forEach(c => {
