@@ -1392,6 +1392,8 @@ const xingsP = getJSON('data/xings.json').catch(() => []);
 // street lines that cross one half of a divided road, or its median, inside an intersection, and
 // short connections that cross a road: 4 steps and the meters added, each
 const medsP = getJSON('data/meds.json').catch(() => []);
+// crossings whose curbs OpenStreetMap records on the curb points along the way instead of on the crossing itself: [lat, lon, curb]
+const curbsP = getJSON('data/curbs.json').catch(() => []);
 let D;
 { const emb = document.getElementById('app-data').textContent.trim();
   const box = document.getElementById('loading');
@@ -1886,10 +1888,15 @@ const OTHER_V = WHOLE ? VLIST.filter(v => !REG.groups.includes(v.group)) : VLIST
 const otherAreas = OTHER_V.map(v => L.polygon(v.rings, { renderer: rOutline, interactive: false, fill: false, weight: 1, dashArray: '2 6', opacity: 0.5 }).addTo(map));
 const otherAreaLabels = OTHER_V.map(v => { const c = L.latLngBounds(v.rings.flat()).getCenter(); return textLabel(c.lat, c.lng, v.name.split(' · ')[0], 0, 'poi'); });
 
+{ const C2 = new Map((await curbsP).map(x => [x[0] + ',' + x[1], x[2]]));
+  if (C2.size) for (const c of D.crossings) { const k = C2.get(c[0] + ',' + c[1]); if (k) c[3] = k; } }
+/* A crossing with walk signals and no curb recorded very likely has a ramp: 692 of the 695 signal crossings whose curb
+   is recorded do. Shown apart from recorded ramps, and never counted as one */
+const curbLikely = (type, kerb) => String(type).startsWith('traffic_signals') && curbClass(kerb) === 'unknown';
 /* crossings and places share the network canvas so they stay clickable */
 const crossLayers = D.crossings.map(([la, lo, type, kerb]) => {
   const m = L.circleMarker([la, lo], { renderer: rNet, radius: 4, weight: 2 });
-  m._kerb = kerb; m.on('click', e => { L.DomEvent.stopPropagation(e); crossingPopup(la, lo, type, kerb); });
+  m._kerb = kerb; m._likely = curbLikely(type, kerb); m.on('click', e => { L.DomEvent.stopPropagation(e); crossingPopup(la, lo, type, kerb); });
   return m;
 });
 /* short steep spots: over 8.33% across about 3 m, found in the lidar points */
@@ -1983,8 +1990,8 @@ function applyStyles() {
   }
   for (const m of crossLayers) {
     const k = m._kerb;
-    const ring = k === 'lowered' || k === 'flush' ? T.ok : k === 'raised' ? T.toosteep : T.muted;
-    m.setStyle({ color: ring, fillColor: T.panel, fillOpacity: 1, radius: z >= 18 ? 5 : 4 });
+    const ring = curbClass(k) === 'ramp' || m._likely ? T.ok : k === 'raised' ? T.toosteep : T.muted;
+    m.setStyle({ color: ring, dashArray: m._likely ? '2.5 2.5' : null, fillColor: T.panel, fillOpacity: 1, radius: z >= 18 ? 5 : 4 });
     if (z >= 17) m.addTo(map); else m.remove();
   }
   for (const m of steepLayers) {
@@ -2695,7 +2702,8 @@ function renderLegend() {
   rows.push([line(RAMP[3], '6 4', 3).replace('<svg', '<svg style="opacity:0.55"'), 'Private street or path', 'Drawn lighter. Gated communities, campuses and complexes; routes use them mainly to reach a place inside']);
   rows.push([line(T.steps, '2 3', 4), 'Steps', 'Never used for routes']);
   rows.push([line(T.nosw, '1 5', 2.4), 'Street with no sidewalk', 'Tagged in OpenStreetMap']);
-  rows.push(['<svg viewBox="0 0 38 12" aria-hidden="true"><circle cx="19" cy="6" r="4" fill="' + T.panel + '" stroke="' + T.ok + '" stroke-width="2"/></svg>', 'Crossing with a curb ramp recorded', 'Gray ring: curb not recorded. Zoom in to see crossings.']);
+  rows.push(['<svg viewBox="0 0 38 12" aria-hidden="true"><circle cx="19" cy="6" r="4" fill="' + T.panel + '" stroke="' + T.ok + '" stroke-width="2"/></svg>', 'Crossing with a curb ramp recorded', 'Red ring: raised curb. Gray ring: not recorded. Zoom in to see crossings.']);
+  rows.push(['<svg viewBox="0 0 38 12" aria-hidden="true"><circle cx="19" cy="6" r="4" fill="' + T.panel + '" stroke="' + T.ok + '" stroke-width="2" stroke-dasharray="2.5 2.5"/></svg>', 'Curb ramp likely, not confirmed', 'Crossings with walk signals. Nearly all that are recorded have ramps']);
   if (CHECKING) rows.push(['<svg viewBox="0 0 38 14" aria-hidden="true"><rect x="13" y="1" width="10" height="10" transform="rotate(45 18 6)" fill="' + RAMP[6] + '" stroke="' + T.fg + '" stroke-width="1.5"/></svg>', 'Field measurement', 'Colored by the slope you measured']);
   rows.push(['<svg viewBox="0 0 38 12" aria-hidden="true"><circle cx="19" cy="6" r="4.5" fill="' + T.toosteep + '" stroke="' + T.panel + '" stroke-width="1.5"/></svg>', 'Short steep spot',
     'Over 8.3% for about 3 m (10 ft), such as a curb ramp, driveway dip or short ramp. Zoom in to see them.']);
@@ -2799,9 +2807,9 @@ function onPieceClick(hit) {
 }
 function crossingPopup(la, lo, type, kerb) {
   const tname = { traffic_signals: 'With walk signals', marked: 'Marked crosswalk', uncontrolled: 'Marked, no signal', unmarked: 'No markings' }[type] || 'Type not recorded';
-  const kname = kerb === 'lowered' ? 'Lowered curb (curb ramp)' : kerb === 'flush' ? 'Flush curb, level with the street' : kerb === 'raised' ? 'Raised curb, no ramp' : 'Not recorded';
+  const kname = kerb === 'lowered' ? 'Lowered curb (curb ramp)' : kerb === 'flush' ? 'Flush curb, level with the street' : kerb === 'raised' ? 'Raised curb, no ramp' : kerb === 'no' ? 'No curb' : kerb === 'rolled' ? 'Rolled curb' : curbLikely(type, kerb) ? 'Ramp likely, not confirmed' : 'Not recorded';
   const html = '<div class="pp"><h3>Crossing</h3><p>' + esc(tname) + '</p><p><b>Curb:</b> ' + esc(kname) + '</p>' +
-    (kerb ? '' : '<p class="hint">Use the Access Checklist to record the curb ramp here.</p>') +
+    (curbLikely(type, kerb) ? '<p class="hint">Nearly every crossing with walk signals whose curb is recorded has a ramp, but nobody has recorded this one.</p>' : curbClass(kerb) === 'unknown' ? '<p class="hint">Check the curb before you count on this crossing.</p>' : '') +
     '<div class="btns"><button type="button" data-set="from" data-la="' + la + '" data-lo="' + lo + '">Start here</button><button type="button" data-set="to" data-la="' + la + '" data-lo="' + lo + '">End here</button></div></div>';
   L.popup({ maxWidth: 300 }).setLatLng([la, lo]).setContent(html).openOn(map);
 }
@@ -3038,9 +3046,9 @@ function crossingOn(ns) {
 }
 // each crossing the route uses (counted like Mapped crossings) and its recorded curb
 function curbsOf(r) {
-  const out = { ramp: 0, raised: 0, rolled: 0, unknown: 0, runs: [] };
+  const out = { ramp: 0, raised: 0, rolled: 0, likely: 0, unknown: 0, runs: [] };
   let a = -1;
-  const close = b => { const c = crossingOn(r.nodes.slice(a, b + 2)), k = curbClass(c ? c[3] : ''); out[k]++; out.runs.push([a, b, k]); a = -1; };
+  const close = b => { const c = crossingOn(r.nodes.slice(a, b + 2)), k = c && curbLikely(c[2], c[3]) ? 'likely' : curbClass(c ? c[3] : ''); out[k]++; out.runs.push([a, b, k]); a = -1; };
   r.edges.forEach(([ci], i) => {
     const x = CH[ci].kind === K.CROSSING;
     if (x && a < 0) a = i;
@@ -3054,6 +3062,7 @@ function curbText(c) {
   if (c.ramp) p.push(c.ramp + ' with curb ramps');
   if (c.raised) p.push(c.raised + ' with a raised curb');
   if (c.rolled) p.push(c.rolled + ' with a rolled curb');
+  if (c.likely) p.push(c.likely + ' with ramps likely (walk signals)');
   if (c.unknown) p.push(c.unknown + (c.unknown === 1 ? ' crossing with no curb information' : ' crossings with no curb information'));
   return p.length ? 'Curb check · ' + p.join(', ') : '';
 }
@@ -3128,6 +3137,7 @@ function stepsFor(r, curbs) {
       const ks = curbs.runs.filter(([a, b2]) => a <= L_.last && b2 >= L_.first).map(q => q[2]);
       if (ks.includes('raised')) { detail += ' · raised curb, no ramp recorded'; curbWarn = true; }
       else if (ks.includes('ramp')) detail += ' · curb ramp recorded';
+      else if (ks.includes('likely')) detail += ' · curb ramp likely, not confirmed';
       else detail += ' · curb not recorded';
     }
     steps.push({ icon, text, detail, i: L_.first, warn: steepest >= 0.05 || curbWarn });
