@@ -310,7 +310,7 @@ function curbText(c) {
 }
 function summary(r) {
   const stat = (v, k) => '<div><b>' + esc(v) + '</b><span>' + esc(L(k)) + '</span></div>', from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:12.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
-  let h = '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(distance(r.climb, true), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
+  let h = '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(LF('%ld ft', Math.round(r.climb * 3.28084)), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
   if (curbs) h += line(curbs, r.curbs.raised > 0);
   for (const e of r.ends || []) if (e.meters > 100) h += line(LF(e.start ? 'No path is mapped for the first %@ from %@.' : 'No path is mapped for the last %@ to %@.', distance(e.meters), e.name), true);
   if (r.trail >= 3) h += line(LF('%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.', distance(r.trail)), true);
@@ -729,7 +729,9 @@ const DO = {
   async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; M.showEnds(); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower(); } catch (e) { w.message = String(e); draw(); } },
   pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }); },
   pickSaved(v) { DO.took(place(S.saved[+v])); },
-  took(p) { const w = S.where; if (!w.editing && !w.startOnMap) { plan(w.start, p); return; } w.start = p; M.showEnds(p, null); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower(); },
+  took(p) { const w = S.where; if (!w.editing && !w.startOnMap) { plan(w.start, p); return; } w.start = p; M.showEnds(p, null); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower();
+    if (!M.visible(p.lon, p.lat) || M.map.getZoom() < 13.5) setTimeout(() => { if (S.where === w) M.go(p.lon, p.lat, { zoom: Math.max(14.6, M.map.getZoom()), duration: 900 }); }, 80);          // the destination is often close by
+  },
   chip(k) { const s = savedAs(k); if (s) plan(S.where.start, place(s)); else choose(k, k === 'house' ? 'Home' : 'Work', p => { const start = S.where && S.where.start; DO.setKept(k, p); plan(start || null, { ...p, name: L(k === 'house' ? 'Home' : 'Work') }); }); },
   setKept(k, p) { S.saved = S.saved.filter(q => q.icon !== k); S.saved.push({ name: L(k === 'house' ? 'Home' : 'Work'), la: p.lat, lo: p.lon, icon: k }); storeSaved(); },
   startOnMap() { const w = S.where; Object.assign(w, { editing: false, startText: '', startOnMap: true }); DO.lower(); },
