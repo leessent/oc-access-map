@@ -388,9 +388,10 @@ async function slopeTile(z, x, y, limit) {
 }
 
 /* ---------- crossings and what OpenStreetMap records about their curbs ---------- */
+/* 6 to 9: a ramp is likely, for nearly all crossings of that kind have one: walk signals or a marked crosswalk, yellow pads, a newer area, a ramp on one side */
 const CURB = { unknown: 0, lowered: 1, flush: 2, none: 3, raised: 4, rolled: 5, likely: 6 };
-const goodCurb = c => c === 1 || c === 2 || c === 3;
-const caution = c => c === CURB.raised ? 0 : c === CURB.rolled ? 1 : c === CURB.likely ? 3 : goodCurb(c) ? 4 : 2;
+const goodCurb = c => c === 1 || c === 2 || c === 3, likelyCurb = c => c >= 6 && c <= 9;
+const caution = c => c === CURB.raised ? 0 : c === CURB.rolled ? 1 : likelyCurb(c) ? 3 : goodCurb(c) ? 4 : 2;
 function pointGrid(la, lo) {                   // la, lo in degrees
   const n = la.length, nx = new Float64Array(n), ny = new Float64Array(n), ids = new Int32Array(n);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -880,7 +881,7 @@ function curbsOf(r, squares) {
     if (goodCurb(k)) s.ramps++;
     else if (k === CURB.raised) { s.raised++; s.raisedAt.push(i); }
     else if (k === CURB.rolled) s.rolled++;
-    else if (k === CURB.likely) s.likely++;
+    else if (likelyCurb(k)) s.likely++;
     else s.unknown++;
     i = j + 1;
   }

@@ -85,7 +85,7 @@ function drawn(w, h, f, scale) {
   return g.getImageData(0, 0, c.width, c.height);
 }
 const NAVY = '#1f4a78', INK = '#14263a';
-const CURB_COLOR = ['#8a949e', '#178f45', '#178f45', '#178f45', '#d22f2a', '#c77700', '#178f45'];
+const CURB_COLOR = ['#8a949e', '#178f45', '#178f45', '#178f45', '#d22f2a', '#c77700', '#178f45', '#178f45', '#178f45', '#178f45'];
 const GLYPH = {                                // drawn in a box of 12 by 12
   food: g => { g.moveTo(4, 1.6); g.lineTo(4, 10.4); g.moveTo(2.6, 1.6); g.lineTo(2.6, 4); g.quadraticCurveTo(2.6, 5, 4, 5); g.quadraticCurveTo(5.4, 5, 5.4, 4); g.lineTo(5.4, 1.6); g.moveTo(8.4, 10.4); g.lineTo(8.4, 1.6); g.quadraticCurveTo(10, 3, 9.8, 6.4); g.lineTo(8.4, 6.4); },
   shop: g => { g.rect(2.4, 4.2, 7.2, 6); g.moveTo(4.2, 4.2); g.quadraticCurveTo(4.2, 1.8, 6, 1.8); g.quadraticCurveTo(7.8, 1.8, 7.8, 4.2); },
@@ -109,7 +109,7 @@ function pictures(map) {
   CURB_COLOR.forEach((color, c) => add('ring-' + c, drawn(24, 24, g => {
     const r = c ? 8 : 5, w = c ? 3.5 : 2, step = 2 * Math.PI * (r - w / 2) / 10;
     g.beginPath(); g.arc(12, 12, r, 0, 7); g.fillStyle = '#fff'; g.fill();
-    g.lineWidth = w; g.strokeStyle = color; g.setLineDash(c === 6 ? [step * .6, step * .4] : []); g.beginPath(); g.arc(12, 12, r - w / 2, 0, 2 * Math.PI); g.stroke();
+    g.lineWidth = w; g.strokeStyle = color; g.setLineDash(c >= 6 ? [step * .6, step * .4] : []); g.beginPath(); g.arc(12, 12, r - w / 2, 0, 2 * Math.PI); g.stroke();
   })));
   add('tap-ring', drawn(44, 44, g => { for (const [c, w] of [['#fff', 7], [NAVY, 3.5]]) { g.beginPath(); g.arc(22, 22, 16, 0, 7); g.lineWidth = w; g.strokeStyle = c; g.stroke(); } }));
   add('tap-up', drawn(44, 44, g => {
