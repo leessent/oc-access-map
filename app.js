@@ -20,11 +20,8 @@ async function language(code) {
   W = LANG === 'en' ? {} : await fetch('words/' + LANG + '.json' + (V ? '?v=' + V : '')).then(r => r.json()).catch(() => { LANG = 'en'; return {}; });
   document.documentElement.lang = LANG;
 }
-function wantedLanguage() {
-  const own = keep.get('iam-lang'); if (own) return own;
-  for (const l of navigator.languages || [navigator.language || 'en']) { const s = l.toLowerCase(); if (/^zh/.test(s)) return 'zh-Hans'; const hit = LANGS.find(x => s.startsWith(x[0])); if (hit) return hit[0]; }
-  return 'en';
-}
+/** English for everybody, until another language is picked on the About screen. */
+const wantedLanguage = () => keep.get('iam-lang') || 'en';
 
 /* ---------- icons ---------- */
 const PATHS = {
@@ -655,9 +652,9 @@ function savePlace(p, name) {
 }
 let saving = null;
 function about() {
-  const p = t => '<p>' + esc(L(t)) + '</p>', part = (h, ...ps) => '<section><h3>' + esc(L(h)) + '</h3>' + ps.join('') + '</section>', fold = (h, ...ps) => '<details><summary>' + esc(L(h)) + '</summary><div class="in">' + ps.join('') + '</div></details>', own = keep.get('iam-lang') || '';
+  const p = t => '<p>' + esc(L(t)) + '</p>', part = (h, ...ps) => '<section><h3>' + esc(L(h)) + '</h3>' + ps.join('') + '</section>', fold = (h, ...ps) => '<details><summary>' + esc(L(h)) + '</summary><div class="in">' + ps.join('') + '</div></details>';
   sheet(L('About'), '<div class="body about"><section><p class="lead">' + esc(L('Made to help wheelchair users get around independently.')) + '</p>' + p('See how steep each sidewalk, path and crossing is before you go, and find routes that stay within your own limits, in 34 Orange County cities.') + '</section>' +
-    '<section class="langs"><h3>' + icon('globe') + 'Language</h3><div><button data-do="lang" data-v="" aria-pressed="' + !own + '">' + esc(L('Same as browser')) + '</button>' + LANGS.map(([id, n]) => '<button data-do="lang" data-v="' + id + '" lang="' + id + '" aria-pressed="' + (own === id) + '">' + n + '</button>').join('') + '</div></section>' +
+    '<section class="langs"><h3>' + icon('globe') + 'Language</h3><div>' + LANGS.map(([id, n]) => '<button data-do="lang" data-v="' + id + '" lang="' + id + '" aria-pressed="' + (LANG === id) + '">' + n + '</button>').join('') + '</div></section>' +
     part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.')) +
     part('Before you go', p('Slopes are estimates, not yet checked on the ground. The map can\'t see curb ramps, cross slope, broken pavement, construction or obstacles, and assumes a sidewalk where none is mapped.')) +
     part('Report a problem', p('Found a wrong slope, a missing curb ramp or a blocked sidewalk? Tap that line on the map and choose Report a problem here, or press and hold the spot. The email fills in where it is.'), '<p><a href="mailto:' + MAIL + '?subject=OC%20Access%20Map%20feedback"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + esc(L('Email us')) + '</a></p>') +
@@ -726,7 +723,7 @@ const DO = {
   forget(v) { S.saved.splice(+v, 1); storeSaved(); pickerDraw(); draw(); },
   saveKind(v, b) { saving.icon = v; for (const q of b.parentElement.children) q.setAttribute('aria-pressed', q === b); },
   saveNow() { const n = $('s-name').value.trim() || L('Saved place'); S.saved.push({ name: n.slice(0, 60), la: saving.p.lat, lo: saving.p.lon, icon: saving.icon }); storeSaved(); $('sheet').close(); draw(); },
-  async lang(v) { if (v) keep.set('iam-lang', v); else keep.drop('iam-lang'); await language(v || wantedLanguage()); $('sheet').close(); if (S.route && S.route.r) S.route.r.words = stepWords(S.route.r, S.route.to.name); words(); draw(); }
+  async lang(v) { keep.set('iam-lang', v); await language(v); $('sheet').close(); if (S.route && S.route.r) S.route.r.words = stepWords(S.route.r, S.route.to.name); words(); draw(); }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-do]');
