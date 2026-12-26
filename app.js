@@ -325,7 +325,7 @@ function summary(r) {
 }
 const PROBLEM = {
   startOutside: 'The start is outside the map area. This map covers 34 cities in Orange County, California.', endOutside: 'The destination is outside the map area. This map covers 34 cities in Orange County, California.', outside: 'That place is outside the 34 cities on this map.',
-  far: 'These places are too far apart for one route. Try a trip of about 10 miles or less.', startNoPath: 'There is no mapped path within 400 m of the start.', endNoPath: 'There is no mapped path within 400 m of the destination.', same: 'The start and destination are the same spot.', none: 'No path connects these places on this map.'
+  far: 'These places are too far apart for one route. Try a trip of about 10 miles or less.', startNoPath: 'There is no mapped path within 400 m of the start.', endNoPath: 'There is no mapped path within 400 m of the destination.', same: 'The start and destination are the same spot.', none: 'No path connects these places on this map.', street: 'Every way there uses a street without a known sidewalk. Turn that switch off to see a route.'
 };
 let asked = 0;
 /** From the start and the destination to the mapped path nearest to them, when that is more than 25 m away: [{name, line, meters}, ...]. */
@@ -352,7 +352,7 @@ async function find(o) {
   const r = got_.route || null;
   R.busy = false; R.r = r;
   if (r) { dressed(r); R.editing = R.editing && !!(o && o.stay); R.status = statusOf(r); }          // folded again, unless a slider is being moved
-  else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem] || PROBLEM.none);
+  else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem === 'none' && trip.avoidStreets ? 'street' : got_.problem] || PROBLEM.none);
   M.showRoute(r, S.up, S.down);
   draw();
   if (S.nav && r) nav.replace(r); else if (r) M.fitRoute(); else if (R.from && R.to) M.fit([Math.min(R.from.lon, R.to.lon), Math.min(R.from.lat, R.to.lat), Math.max(R.from.lon, R.to.lon), Math.max(R.from.lat, R.to.lat)], { more: 60, maxZoom: 15 });
