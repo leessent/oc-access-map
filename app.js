@@ -192,6 +192,8 @@ const KIND = { bank: 'Bank', center: 'Shopping center', food: 'Food and drink', 
 const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : ''));
 const item = (d, v, ic, title, more, cls) => '<button class="item" data-do="' + d + '" data-v="' + esc(v) + '">' + (ic ? '<span class="disc' + (cls ? ' ' + cls : '') + '">' + ic + '</span>' : '') + '<span class="grow"><b>' + esc(title) + '</b>' + (more ? '<small' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(more) + '</small>' : '') + '</span></button>';
 const savedIcon = p => solid(FILLED[p.icon] ? p.icon : 'star');
+/** Beside each end of a trip: the next click on the map sets this one. Filled while it is this end's turn. */
+const mapButton = (d, v, what, on) => '<button class="onmap' + (on ? ' on' : '') + '" data-do="' + d + '" data-v="' + v + '"' + (on === undefined ? '' : ' aria-pressed="' + on + '"') + ' aria-label="' + esc(L(what) + ': ' + L('Choose on the map')) + '">' + icon('tap') + esc(L('Map')) + '</button>';
 VIEWS.where = p => {
   const w = S.where, typing = typingWhere();
   p.className = 'where' + (typing && (!wide() || (w.editing ? w.startText : w.text)) ? ' open' : '');
@@ -202,15 +204,18 @@ VIEWS.where = p => {
   const ends = $('w-ends'), mode = w.editing ? 'start' : 'end';
   if (ends.dataset.mode !== mode) {
     ends.dataset.mode = mode;
-    ends.innerHTML = '<label class="end">' + '<span class="dot"></span><span class="grow"><small>' + esc(L('Start')) + '</small>' + (w.editing ? '<input id="w-start" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L('Address or place')) + '">' : '<b id="w-from"></b>') + '</span><button class="link" data-do="' + (w.editing ? 'keepStart' : 'editStart') + '">' + esc(L(w.editing ? 'Cancel' : 'Change')) + '</button></label>' +
-      '<label class="end"><span class="dot b"></span><span class="grow"><small>' + esc(L('Destination')) + '</small><input id="w-end" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L('Address or place')) + '"></span><button class="clear" data-do="clearEnd" id="w-clear" aria-label="' + esc(L('Clear the search')) + '">' + icon('x') + '</button></label>';
+    ends.innerHTML = '<label class="end"' + (w.editing ? '' : ' data-do="editStart"') + '><span class="dot"></span><span class="grow"><small>' + esc(L('Start')) + '</small>' + (w.editing ? '<input id="w-start" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L('Address or place')) + '">' : '<b id="w-from"></b>') + '</span><span id="w-smap"></span></label>' +
+      '<label class="end"><span class="dot b"></span><span class="grow"><small>' + esc(L('Destination')) + '</small><input id="w-end" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L('Address or place')) + '"></span><button class="clear" data-do="clearEnd" id="w-clear" aria-label="' + esc(L('Clear the search')) + '">' + icon('x') + '</button><span id="w-emap"></span></label>';
     $('w-end').value = w.text;
-    if (!w.editing) ends.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button')) DO.editStart(); });
   }
-  if (!w.editing) { const b = $('w-from'), k = ends.querySelector('.end button'), own = w.startOnMap && !blocked; k.dataset.do = own ? 'keepStart' : 'editStart'; k.textContent = L(own ? 'Cancel' : 'Change'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
+  // whose turn it is on the map: the start's once its button is pressed, otherwise the destination's
+  const first = !!(w.editing || w.startOnMap), low = wide() || !typing, link = (d, t) => '<button class="link" data-do="' + d + '">' + esc(L(t)) + '</button>';
+  $('w-smap').innerHTML = w.editing ? link('keepStart', 'Cancel') : low ? mapButton('startOnMap', '', 'Start', first) : link('editStart', 'Change');
+  $('w-emap').innerHTML = low && !(w.text && !w.editing) ? mapButton('endOnMap', '', 'Destination', !first) : '';
+  if (!w.editing) { const b = $('w-from'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
   $('w-clear').hidden = !w.text || w.editing;
-  const tip = wide() ? (w.editing || w.startOnMap ? 'Or click the map to set the start.' : 'Or click the map to set the destination.') : typing ? '' : w.startOnMap ? 'Tap the map to choose a start.' : 'Or tap the map to set the destination.';
-  $('w-note').className = w.message ? 'small quiet' : w.startOnMap ? 'tip now' : 'tip'; $('w-note').innerHTML = w.message ? esc(w.message) : tip ? icon('tap') + '<span>' + esc(L(tip)) + '</span>' : ''; $('w-note').hidden = !w.message && !tip;
+  const tip = wide() ? (w.editing || w.startOnMap ? 'Click the map to set the start.' : 'Click the map to set the destination.') : typing ? '' : w.startOnMap ? 'Tap the map to choose a start.' : 'Tap the map to choose a destination.';
+  $('w-note').className = w.message ? 'small quiet' : 'tip now'; $('w-note').innerHTML = w.message ? esc(w.message) : tip ? icon('tap') + '<span>' + esc(L(tip)) + '</span>' : ''; $('w-note').hidden = !w.message && !tip;
   const more = $('w-more');
   if (!typing) {
     const h = savedAs('house'), k = savedAs('work');
@@ -275,7 +280,7 @@ VIEWS.route = p => {
   h += '<button class="x" data-do="closeRoute" aria-label="' + esc(L('Close route')) + '">' + icon('x') + '</button></div>';
   if (!inputs && from && R.to) h += '<div class="row"><div class="grow" style="display:grid;gap:4px" aria-label="' + esc(LF('%@ to %@', from, R.to.name)) + '">' + endLine(from) + endLine(R.to.name, true) + '</div><button class="link" data-do="editRoute">' + esc(L('Change')) + '</button></div>';
   if (inputs) {
-    const end = (k, name, what, none) => '<button class="end" data-do="pickEnd" data-v="' + k + '"><span class="dot' + (k === 'to' ? ' b' : '') + '"></span><span class="grow"><small>' + esc(L(what)) + '</small><b' + (name ? '' : ' class="quiet"') + '>' + esc(name || L(none)) + '</b></span></button>';
+    const end = (k, name, what, none) => '<div class="end"><button data-do="pickEnd" data-v="' + k + '"><span class="dot' + (k === 'to' ? ' b' : '') + '"></span><span class="grow"><small>' + esc(L(what)) + '</small><b' + (name ? '' : ' class="quiet"') + '>' + esc(name || L(none)) + '</b></span></button>' + mapButton('pickOnMap', k, what) + '</div>';
     h += '<div class="setup"><div class="ends">' + end('from', from, 'Start', 'Choose a start') + end('to', R.to && R.to.name, 'Destination', 'Choose a destination') + '</div><button class="x" data-do="swap" aria-label="' + esc(L('Swap start and destination')) + '">' + icon('swap') + '</button></div>' + tabs() +
       (S.chair === 'custom' ? sliders() : '<p class="small quiet">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p>') +
       '<label class="switch"><span>' + esc(L('Avoid streets without a known sidewalk')) + '</span><input type="checkbox" role="switch" id="avoid"' + (S.avoid ? ' checked' : '') + '></label><hr>';
@@ -740,6 +745,7 @@ const DO = {
   },
   chip(k) { const s = savedAs(k); if (s) plan(S.where.start, place(s)); else choose(k, k === 'house' ? 'Home' : 'Work', p => { const start = S.where && S.where.start; DO.setKept(k, p); plan(start || null, { ...p, name: L(k === 'house' ? 'Home' : 'Work') }); }); },
   setKept(k, p) { S.saved = S.saved.filter(q => q.icon !== k); S.saved.push({ name: L(k === 'house' ? 'Home' : 'Work'), la: p.lat, lo: p.lon, icon: k }); storeSaved(); },
+  endOnMap() { Object.assign(S.where, { editing: false, startText: '', hits: [], startOnMap: false }); draw(); },
   startOnMap() { const w = S.where; Object.assign(w, { editing: false, startText: '', startOnMap: true }); DO.lower(); },
   /** Back to the low panel, with the map above it. */
   lower() { const w = S.where; Object.assign(w, { typing: false, text: '', hits: [], message: '' }); if (blocked && !w.start) w.startOnMap = true; looking++; if (document.activeElement) document.activeElement.blur(); $('w-end').value = ''; draw(); },
@@ -751,7 +757,8 @@ const DO = {
   editRoute() { S.route.editing = true; draw(); }, fold() { S.route.editing = false; draw(); M.fitRoute(); },
   pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { S.route[k] = p; find(); }, { onMap: true }); },
   swap() { const R = S.route; [R.from, R.to] = [R.to, R.from]; find(); },
-  cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } find(); },
+  cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } if (R.r) draw(); else find(); },
+  pickOnMap(k) { S.route.pick = k; draw(); },                    // the old one stays until the map is clicked
   saveTo() { const t = S.route.to; savePlace(t, t.name); },
   steps() { const w = S.route.r.words; sheet(L('Steps'), '<div class="list">' + w.map(s => item('step', s.id, stepIcon(s.icon), s.text, s.detail, s.warn ? 'warn' : '')).join('') + '<p class="note">' + esc(L('Tap a step to see where it starts on the map. Street names come from the nearest named street, so check signs as you go.')) + '</p></div>'); },
   step(v) { const s = S.route.r.words[+v]; $('sheet').close(); scrub(s.at); const [x, y] = S.route.r.line[s.at]; M.go(x, y, { zoom: Math.max(16, M.map.getZoom()) }); },
@@ -776,7 +783,7 @@ const DO = {
   async heldFrom() { $('menu').hidden = true; setEnd('from', await spot(held)); }, async heldTo() { $('menu').hidden = true; setEnd('to', await spot(held)); }, heldReport() { $('menu').hidden = true; },
   async heldSave() { $('menu').hidden = true; const p = held; savePlace(p, await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => '') || L('Saved place')); },
   async pickHere() { const P = picker; P.message = L('Finding your location...'); pickerDraw(); try { const p = await here(); if (picker === P) picked({ name: L('My location'), lat: p.lat, lon: p.lon }); } catch (e) { if (picker === P) { P.message = String(e); pickerDraw(); } } },
-  pickMap() { const k = picker.what; $('sheet').close(); S.route.pick = k; S.route[k] = null; find(); }, pickFound(v) { const h = picker.hits[+v]; picked({ name: h.title, lat: h.lat, lon: h.lon }); }, pickKept(v) { picked(place(S.saved[+v])); },
+  pickMap() { const k = picker.what; $('sheet').close(); DO.pickOnMap(k); }, pickFound(v) { const h = picker.hits[+v]; picked({ name: h.title, lat: h.lat, lon: h.lon }); }, pickKept(v) { picked(place(S.saved[+v])); },
   forget(v) { S.saved.splice(+v, 1); storeSaved(); pickerDraw(); draw(); },
   saveKind(v, b) { saving.icon = v; for (const q of b.parentElement.children) q.setAttribute('aria-pressed', q === b); },
   saveNow() { const n = $('s-name').value.trim() || L('Saved place'); S.saved.push({ name: n.slice(0, 60), la: saving.p.lat, lo: saving.p.lon, icon: saving.icon }); storeSaved(); $('sheet').close(); draw(); },
