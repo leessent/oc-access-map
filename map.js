@@ -13,7 +13,7 @@ class Engine {
   ask(call, args) { return new Promise((ok, no) => { const id = ++this.n; this.open.set(id, { ok, no }); this.w.postMessage({ id, call, args }); }); }
 }
 const SMALL = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
-const drawer = new Engine(SMALL ? 8 : 24), finder = new Engine(SMALL ? 8 : 20);
+const drawer = new Engine(SMALL ? 30 : 90), finder = new Engine(SMALL ? 30 : 90);
 
 /* ---------- tiles ---------- */
 const HAVE = {};                                // which tiles there are, of the base map (t) and of the far slope lines (s): {z: {x: [first, last, first, last...]}}

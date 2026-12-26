@@ -183,7 +183,7 @@ html:has(#viewer[open]) .sci-body{overflow:hidden}}
   // Browsers keep this small page for up to 10 minutes. Ask which map is the newest one, so an update shows on the next visit
   const late = new Promise(go => setTimeout(go, 1500, ''));
   Promise.race([fetch('site-version.txt?t=' + Date.now(), { cache: 'no-store' }).then(q => q.ok ? q.text() : ''), late]).catch(() => '').then(v => {
-    v = /^[0-9a-f]{8}$/.test(String(v).trim()) ? String(v).trim() : '02704891';
+    v = /^[0-9a-f]{8}$/.test(String(v).trim()) ? String(v).trim() : '99e4e882';
     const f = document.createElement('iframe'); f.title = 'Orange County Access Map'; f.allow = 'geolocation; fullscreen; clipboard-write; screen-wake-lock'; f.src = './?site=' + v + location.hash; document.getElementById('map-tool').append(f);
   });
   const btn = document.getElementById('open-full'), label = btn.querySelector('span'), guide = document.getElementById('guide'), page = document.documentElement;

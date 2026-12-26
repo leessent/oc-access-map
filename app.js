@@ -222,6 +222,14 @@ VIEWS.where = p => {
       (w.hits && w.hits.length ? '<h3>' + esc(L('On this map')) + '</h3>' + w.hits.map((h, i) => item('pickHit', i, '', h.title, describe(h))).join('') : q && w.hits ? '<p class="note">' + esc(L('Nothing found on this map. Try an address, a street or the name of a place.')) + '</p>' : q ? '<p class="note row"><span class="spin"></span>' + esc(L('Looking around...')) + '</p>' : '') + '</div>';
   }
 };
+/** Fetches the data around the start while the destination is being chosen, so the route comes quickly. */
+async function warm() {
+  let p = fix; const c = M.middle();
+  if (!p && !blocked) try { if ((await navigator.permissions.query({ name: 'geolocation' })).state === 'granted') p = await locate(); } catch (e) { p = null; }
+  if (p && !await covered(p).catch(() => false)) p = null;
+  if (!p && M.map.getZoom() > 12.5) p = { lat: c.lat, lon: c.lng };
+  if (p) finder.ask('warm', { lat: p.lat, lon: p.lon }).catch(() => {});
+}
 /** On a phone the panel stays low, with the map above it, until a field is being typed in. */
 const typingWhere = () => { const w = S.where; return !!(w && (w.editing || w.text || w.typing && !wide())); };
 let looking = 0;
@@ -690,7 +698,7 @@ const DO = {
     if (!again) { [S.up, S.down] = limitsOf(v); limitsChanged(); draw(); }
     if (v === 'custom' && view() === 'home') sheet(L('My limits'), '<div class="body stack"><p class="quiet" style="font-size:15px">' + esc(L('The steepest slope you want to take. The map\'s colors and your routes follow it.')) + '</p>' + sliders() + '<p class="small quiet">' + esc(L('8.3% (1:12) is the steepest a ramp may be under the ADA.')) + '</p></div>');
   },
-  where() { S.where = { start: null, editing: false, startOnMap: blocked, typing: false, text: '', startText: '', hits: [], message: '' }; const seen = fix && M && M.visible(fix.lon, fix.lat); draw(); if (seen && !M.visible(fix.lon, fix.lat)) M.go(fix.lon, fix.lat, { duration: 400 }); if (wide()) $('w-end').focus(); finder.ask('places').catch(() => {}); },
+  where() { S.where = { start: null, editing: false, startOnMap: blocked, typing: false, text: '', startText: '', hits: [], message: '' }; const seen = fix && M && M.visible(fix.lon, fix.lat); draw(); if (seen && !M.visible(fix.lon, fix.lat)) M.go(fix.lon, fix.lat, { duration: 400 }); if (wide()) $('w-end').focus(); finder.ask('places').catch(() => {}); warm(); },
   closeWhere() { if (!wide() && typingWhere()) { S.where.editing = false; DO.lower(); return; } S.where = null; M.showEnds(); draw(); },
   editStart() { Object.assign(S.where, { editing: true, startOnMap: false, startText: '', hits: [], message: '' }); draw(); $('w-start').focus(); },
   keepStart() { const w = S.where; w.editing = false; w.startOnMap = blocked && !w.start; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },

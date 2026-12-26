@@ -150,21 +150,22 @@ class Grid {
   }
 }
 
-/* ---------- one map group: its nodes and the short pieces between them ---------- */
+/* ---------- one square of the map: its nodes, the short pieces between them, and what goes with them ---------- */
 const GAP = 9;
 class Group {
   constructor(id, buffer) {
     const v = new DataView(buffer);
-    if (v.getUint32(0) !== 0x4f434d31 || v.getUint32(4, true) !== 1) throw new Error('group ' + id + ' is not readable');   // OCM1
+    if (v.getUint32(0) !== 0x4f434d31 || v.getUint32(4, true) !== 1) throw new Error('square ' + id + ' is not readable');   // OCM1
     const nn = v.getUint32(8, true), nc = v.getUint32(12, true), ni = v.getUint32(16, true), np = v.getUint32(20, true);
     const south = v.getFloat64(24, true), west = v.getFloat64(32, true), north = v.getFloat64(40, true), east = v.getFloat64(48, true);
-    let la = v.getInt32(56, true), lo = v.getInt32(60, true), z = 0, o = 64;
+    const la0 = v.getInt32(56, true), lo0 = v.getInt32(60, true);
+    let la = la0, lo = lo0, z = 0, o = 64;
     const nodes = new Int32Array(buffer, o, 2 * nn); o += 8 * nn;
     const dz = new Int32Array(buffer, o, nn); o += 4 * nn;
     const table = new Uint32Array(buffer, o, 2 * nc); o += 8 * nc;
     const deltas = new Int32Array(buffer, o, ni); o += 4 * ni;
     const slopes = new Int16Array(buffer, o, np); o += 2 * np;
-    const sources = new Uint8Array(buffer, o, np);
+    const sources = new Uint8Array(buffer, o, np); o = (o + np + 3) & ~3;
     this.id = id; this.nodeCount = nn;
     const ila = this.ila = new Int32Array(nn), ilo = this.ilo = new Int32Array(nn), height = this.height = new Float32Array(nn);
     const nx = this.nx = new Float64Array(nn), ny = this.ny = new Float64Array(nn);
@@ -189,6 +190,22 @@ class Group {
     const perMeter = this.perMeter = perMeterAt((south + north) / 2), cell = perMeter * 150;
     this.levels = [{ a: pa, b: pb, slope, kind, grid: new Grid(x0, y0, w, h, cell, pa, pb, nx, ny) }, null, null, null];
     this.join = i => joined([0, 9, 18, 36, 70, 140][i] * perMeter, this, x0, y0, w, h, cell);
+    if (o < buffer.byteLength) this.lists(buffer, o, la0, lo0);
+  }
+  lists(buffer, o, la, lo) {
+    const [nm, nx, ns, nc] = new Uint32Array(buffer, o, 4);
+    o += 16;
+    const ints = n => { const a = new Int32Array(buffer, o, n); o += 4 * n; return a; }, bytes = n => { const a = new Uint8Array(buffer, o, n); o += n; return a; }, degrees = (n, first) => Float64Array.from(ints(n), q => (q + first) / 1e6);
+    /* crossings the map data is missing: the two ends (lat, lon, lat, lon in millionths of a degree) */
+    this.missing = ints(4 * nm).map((q, i) => q + (i & 1 ? lo : la));
+    /* pieces on which a route would cross a road without using a crossing, and the meters added for it */
+    let i = 0;
+    const at = ints(nx).map(q => i += q), sla = degrees(ns, la), slo = degrees(ns, lo), words = ints(ns), cla = degrees(nc, la), clo = degrees(nc, lo);
+    this.extra = { at, meters: bytes(nx) };
+    /* crossings with what OpenStreetMap records about their curbs */
+    this.crossings = { n: nc, lat: cla, lon: clo, type: bytes(nc), curb: bytes(nc), ...pointGrid(cla, clo) };
+    /* short steep spots: percent in tenths (10 bits), kind (4), bearing + 1 (9, 0: not known), percent of its line in tenths (9, at most 511) */
+    this.spots = { n: ns, lat: sla, lon: slo, percent: Float64Array.from(words, q => (q & 1023) / 10), kind: Uint8Array.from(words, q => (q >>> 10) & 15), bearing: Int16Array.from(words, q => ((q >>> 14) & 511) - 1), line: Float64Array.from(words, q => ((q >>> 23) & 511) / 10), ...pointGrid(sla, slo) };
   }
   /** What to draw: the pieces close up (0), and pieces joined into spans of at least 9, 18 or 36 m further out. */
   level(i) { return this.levels[i] || (this.levels[i] = this.join(i)); }
@@ -226,10 +243,8 @@ function joined(min, g, x0, y0, w, h, cell) {
   return { a, b, slope: Float32Array.from(S), kind: Uint8Array.from(K), grid: new Grid(x0, y0, w, h, cell, a, b, nx, ny) };
 }
 
-/* ---------- the list of groups, and the ones read so far ---------- */
-let GROUPS = [], ready = null;
-const loaded = new Map();                      // id -> promise of a Group, the last used at the end
-let keep = 14;
+/* ---------- the areas the map covers, and the squares read so far ---------- */
+let GROUPS = [], ready = null, keep = 40;      // squares to keep in memory
 function start(o) {
   BASE = o.base; VERSION = o.version ? '?v=' + o.version : ''; if (o.keep) keep = o.keep;
   ready = getFile('areas.json').then(b => {
@@ -242,16 +257,35 @@ function start(o) {
 const touches = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const inside = (b, x, y) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
 const covers = (la, lo) => { const x = px(lo), y = py(la); return GROUPS.some(g => inside(g.box, x, y)); };
-function group(id) {
-  let p = loaded.get(id);
-  if (p) { loaded.delete(id); loaded.set(id, p); return p; }
-  p = getPacked('g/' + id + '.ocm').then(b => new Group(id, b));
-  p.catch(() => loaded.delete(id));
-  loaded.set(id, p);
-  for (const old of loaded.keys()) { if (loaded.size <= keep) break; if (old !== id) loaded.delete(old); }
+/* The map in squares, one for each map tile of zoom 14, so the page fetches only what it shows and what lies on the way (d/c, made by cells.py). */
+const CELL = 14, SIDE = WORLD / 2 ** CELL, cells = new Map();
+let haveP = null;
+/** Which squares there are: {c: {x: [first, last, first, last...]}, a: ...}. */
+function have() { if (!haveP) { haveP = getFile('c/have.json').then(b => JSON.parse(new TextDecoder().decode(b))); haveP.catch(() => { haveP = null; }); } return haveP; }
+const among = (runs, y) => { for (let i = 0; runs && i < runs.length; i += 2) if (y >= runs[i] && y <= runs[i + 1]) return true; return false; };
+function square(cx, cy) {
+  const id = cx + '/' + cy;
+  let p = cells.get(id);
+  if (p) { cells.delete(id); cells.set(id, p); return p; }
+  p = have().then(h => among(h.c[cx], cy) ? getPacked('c/' + id + '.ocm').then(b => new Group(id, b)) : null);
+  p.catch(() => cells.delete(id));
+  cells.set(id, p);
+  for (const old of cells.keys()) { if (cells.size <= keep) break; if (old !== id) cells.delete(old); }
   return p;
 }
-const groupsIn = async box => Promise.all(GROUPS.filter(g => touches(g.box, box)).map(g => group(g.id)));
+/** The squares a tile needs, each with the part of the map to take from it. */
+async function squaresFor(z, x, y, box) {
+  const list = [];
+  if (z === CELL - 1) {
+    for (let i = 0; i < 4; i++) { const cx = 2 * x + (i & 1), cy = 2 * y + (i >> 1); list.push(square(cx, cy).then(g => g && [g, [cx * SIDE, cy * SIDE, (cx + 1) * SIDE, (cy + 1) * SIDE]])); }
+  } else list.push(square(x >> (z - CELL), y >> (z - CELL)).then(g => g && [g, box]));
+  return (await Promise.all(list)).filter(Boolean);
+}
+async function squaresIn(box) {
+  const list = [];
+  for (let cx = Math.floor(box[0] / SIDE); cx <= Math.floor(box[2] / SIDE); cx++) for (let cy = Math.floor(box[1] / SIDE); cy <= Math.floor(box[3] / SIDE); cy++) list.push(square(cx, cy));
+  return (await Promise.all(list)).filter(Boolean);
+}
 
 /* ---------- slope colors: which of the 20 steps of the ramp, or past the limit ---------- */
 const STOPS = [0, 0.02, 0.035, 0.05, 0.067], BINS = 20;
@@ -292,13 +326,14 @@ function layer(name, keys, features) {
   w.num(5 << 3); w.num(EXTENT);
   return w;
 }
-const LEVEL = { 12: 3, 13: 2, 14: 1 };         // tile zoom (512-pixel tiles) -> which spans to draw; the pieces themselves from 15
-/** The slope lines in a tile, one feature for each color step. */
-async function slopeLines(z, x, y, count, at, binOf, snap = 1) {
-  const S = WORLD / 2 ** z, x0 = x * S, y0 = y * S, k = EXTENT / S, pad = S * 0.02;
-  const box = [x0 - pad, y0 - pad, x0 + S + pad, y0 + S + pad], groups = await groupsIn(box);
+const LEVEL = { 13: 2, 14: 1 };                // tile zoom (512-pixel tiles) -> which spans to draw; the pieces themselves from 15. Zoom 11 and 12 are made ahead of time (far.js)
+/** The part of the map a tile shows, with a little around it. */
+const tileBox = (z, x, y) => { const S = WORLD / 2 ** z, pad = S * 0.02; return [x * S - pad, y * S - pad, (x + 1) * S + pad, (y + 1) * S + pad]; };
+/** The slope lines in a tile, one feature for each color step. from: [[square, the part of the map to take from it]...] */
+function slopeLines(from, z, x, y, count, at, binOf, snap = 1) {
+  const S = WORLD / 2 ** z, x0 = x * S, y0 = y * S, k = EXTENT / S;
   const geoms = new Array(count).fill(null), lastX = new Int32Array(count), lastY = new Int32Array(count);
-  for (const g of groups) {
+  for (const [g, box] of from) {
     const l = g.level(at), { nx, ny } = g, seen = new Uint8Array(l.a.length), ids = [], lastEnd = new Int32Array(count).fill(-1);
     l.grid.each(box[0], box[1], box[2], box[3], i => { if (!seen[i]) { seen[i] = 1; ids.push(i); } });
     ids.sort((p, q) => p - q);                 // in the order of the chains, so neighbors join into one line
@@ -332,31 +367,19 @@ async function slopeLines(z, x, y, count, at, binOf, snap = 1) {
   geoms.forEach((geom, bin) => { if (geom) features.push({ type: 2, geom, tags: [bin] }); });
   return features;
 }
-/** For far zooms, made ahead of time (far.js): each line with its slope in half percents, so any limit can color it. */
-async function farTile(z, x, y) {
-  await ready;
-  const step = z > 11 ? 1 : 2;                 // half percents; whole ones farther out
-  const lines = await slopeLines(z, x, y, 43, z > 11 ? 4 : 5, (kd, s) => kd === 7 ? 41 : kd === 8 ? 42 : Math.min(40, Math.round(Math.abs(s) * 200 / step) * step), z > 11 ? 2 : 4);
-  if (!lines.length) return new ArrayBuffer(0);
-  const out = new Writer(65536);
-  out.part(3, layer('far', ['q'], lines));
-  return out.b.slice(0, out.n).buffer;
-}
 /** Steps are 21, streets with no sidewalk 22. */
 async function slopeTile(z, x, y, limit) {
   await ready;
   const S = WORLD / 2 ** z, x0 = x * S, y0 = y * S, k = EXTENT / S, ramp = new Ramp(limit);
-  const out = new Writer(65536), lines = await slopeLines(z, x, y, BINS + 3, LEVEL[z] || 0, (kd, s) => kd === 7 ? BINS + 1 : kd === 8 ? BINS + 2 : ramp.bin(s));
+  const from = await squaresFor(z, x, y, tileBox(z, x, y)), out = new Writer(65536), lines = slopeLines(from, z, x, y, BINS + 3, LEVEL[z] || 0, (kd, s) => kd === 7 ? BINS + 1 : kd === 8 ? BINS + 2 : ramp.bin(s));
   if (lines.length) out.part(3, layer('slope', ['b'], lines));
-  if (z >= 15) {                               // the rings at crossings and the short steep spots, close up
-    const c = await crossings(), s = await spots(), point = (list, X, Y) => {
-      const w = new Writer(8); w.num(1 << 3 | 1); w.zig(Math.round((X - x0) * k)); w.zig(Math.round((Y - y0) * k)); return w;
-    };
-    const cf = [], sf = [];
-    c.grid.each(x0, y0, x0 + S, y0 + S, i => { if (inside([x0, y0, x0 + S, y0 + S], c.nx[i], c.ny[i])) cf.push({ type: 1, geom: point(cf, c.nx[i], c.ny[i]), tags: [c.curb[i], i] }); });
-    s.grid.each(x0, y0, x0 + S, y0 + S, i => { if (shows(s, i, limit * 100) && inside([x0, y0, x0 + S, y0 + S], s.nx[i], s.ny[i])) sf.push({ type: 1, geom: point(sf, s.nx[i], s.ny[i]), tags: [i] }); });
-    if (cf.length) out.part(3, layer('crossing', ['c', 'i'], cf));
-    if (sf.length) out.part(3, layer('spot', ['i'], sf));
+  if (z >= 15 && from.length) {                // the rings at crossings and the short steep spots, close up
+    const { crossings: c, spots: s } = from[0][0], here = [x0, y0, x0 + S, y0 + S], cf = [], sf = [];
+    const point = (X, Y) => { const w = new Writer(8); w.num(1 << 3 | 1); w.zig(Math.round((X - x0) * k)); w.zig(Math.round((Y - y0) * k)); return w; };
+    c.grid.each(...here, i => { if (inside(here, c.nx[i], c.ny[i])) cf.push({ type: 1, geom: point(c.nx[i], c.ny[i]), tags: [c.curb[i]] }); });
+    s.grid.each(...here, i => { if (shows(s, i, limit * 100) && inside(here, s.nx[i], s.ny[i])) sf.push({ type: 1, geom: point(s.nx[i], s.ny[i]), tags: [] }); });
+    if (cf.length) out.part(3, layer('crossing', ['c'], cf));
+    if (sf.length) out.part(3, layer('spot', [], sf));
   }
   return out.b.slice(0, out.n).buffer;
 }
@@ -372,59 +395,21 @@ function pointGrid(la, lo) {                   // la, lo in degrees
   const m = perMeterAt(33.7);
   return { nx, ny, grid: new Grid(x0 - 50 * m, y0 - 50 * m, x1 - x0 + 100 * m, y1 - y0 + 100 * m, 300 * m, ids, ids, nx, ny) };
 }
-let crossingsP = null, netP = null;
-function crossings() {
-  if (!crossingsP) {
-    crossingsP = getPacked('crossings.ocx').then(b => {
-      const v = new DataView(b), n = v.getUint32(4, true), la = new Int32Array(b, 8, n), lo = new Int32Array(b, 8 + 4 * n, n);
-      const type = new Uint8Array(b, 8 + 8 * n, n), curb = new Uint8Array(b, 8 + 9 * n, n);
-      const lat = Float64Array.from(la, q => q / 1e6), lon = Float64Array.from(lo, q => q / 1e6);
-      return { n, lat, lon, type, curb, ...pointGrid(lat, lon) };
-    });
-    crossingsP.catch(() => { crossingsP = null; });
-  }
-  return crossingsP;
-}
-/** The other lists a route needs (net.bin): crossings the map data is missing, places where a route would cross a road
-    without a crossing, and short steep spots. */
-function net() {
-  if (!netP) {
-    netP = getPacked('net.bin').then(b => {
-      const v = new DataView(b), nx = v.getUint32(4, true), nc = v.getUint32(8, true), ns = v.getUint32(12, true);
-      let o = 16;
-      const i32 = n => { const a = new Int32Array(b, o, n); o += 4 * n; return a; };
-      const missing = i32(4 * nx), cuts = i32(5 * nc), sla = i32(ns), slo = i32(ns), info = i32(ns);
-      const lat = Float64Array.from(sla, q => q / 1e6), lon = Float64Array.from(slo, q => q / 1e6);
-      // info: percent in tenths (10 bits), kind (4), bearing + 1 (9, 0: not known), percent of its line in tenths (9, at most 511)
-      const percent = Float64Array.from(info, q => (q & 1023) / 10), kind = Uint8Array.from(info, q => (q >> 10) & 15);
-      const bearing = Int16Array.from(info, q => ((q >> 14) & 511) - 1), line = Float64Array.from(info, q => ((q >>> 23) & 511) / 10);
-      return { missing, cuts, spots: { n: ns, lat, lon, percent, kind, bearing, line, ...pointGrid(lat, lon) } };
-    });
-    netP.catch(() => { netP = null; });
-  }
-  return netP;
-}
-const spots = async () => (await net()).spots;
 /** Whether the map shows a short steep spot: over this limit (in percent), on a line that is not. */
 const shows = (s, i, limit) => s.percent[i] > limit && s.line[i] <= limit;
 
 /** What the person tapped: a crossing, then a short steep spot, then a line. `unit`: map points per screen pixel; `close`: rings and dots are drawn. */
 async function tap({ lat, lon, unit, close, limit }) {
   await ready;
-  const x = px(lon), y = py(lat);
+  const x = px(lon), y = py(lat), r = 16 * unit, squares = await squaresIn([x - r, y - r, x + r, y + r]);
   if (close) {
-    const c = await crossings();
-    let best = -1, d = 14 * unit;
-    c.grid.each(x - d, y - d, x + d, y + d, i => { const e = Math.hypot(c.nx[i] - x, c.ny[i] - y); if (e <= d) { d = e; best = i; } });
-    if (best >= 0) return { what: 'crossing', lat: c.lat[best], lon: c.lon[best], type: c.type[best], curb: c.curb[best] };
-    const s = await spots();
-    d = 12 * unit;
-    s.grid.each(x - d, y - d, x + d, y + d, i => { if (!shows(s, i, limit * 100)) return; const e = Math.hypot(s.nx[i] - x, s.ny[i] - y); if (e <= d) { d = e; best = i; } });
-    if (best >= 0) return { what: 'spot', lat: s.lat[best], lon: s.lon[best], percent: s.percent[best], bearing: s.bearing[best] };
+    const closest = (what, d, ok) => { let best = null; for (const g of squares) { const c = g[what]; c.grid.each(x - d, y - d, x + d, y + d, i => { if (!ok(c, i)) return; const e = Math.hypot(c.nx[i] - x, c.ny[i] - y); if (e <= d) { d = e; best = [c, i]; } }); } return best; };
+    const c = closest('crossings', 14 * unit, () => true), s = c ? null : closest('spots', 12 * unit, (s, i) => shows(s, i, limit * 100));
+    if (c) return { what: 'crossing', lat: c[0].lat[c[1]], lon: c[0].lon[c[1]], type: c[0].type[c[1]], curb: c[0].curb[c[1]] };
+    if (s) return { what: 'spot', lat: s[0].lat[s[1]], lon: s[0].lon[s[1]], percent: s[0].percent[s[1]], bearing: s[0].bearing[s[1]] };
   }
-  const r = 16 * unit, groups = await groupsIn([x - r, y - r, x + r, y + r]);
   let hit = null;
-  for (const g of groups) { const h = g.nearest(x, y, hit ? hit.d : r); if (h && (!hit || h.d < hit.d)) hit = { g, ...h }; }
+  for (const g of squares) { const h = g.nearest(x, y, hit ? hit.d : r); if (h && (!hit || h.d < hit.d)) hit = { g, ...h }; }
   if (!hit) return null;
   const { g, i } = hit, a = g.pa[i], b = g.pb[i], la1 = g.ila[a] / 1e6, lo1 = g.ilo[a] / 1e6, la2 = g.ila[b] / 1e6, lo2 = g.ilo[b] / 1e6, s = g.slope[i];
   let toward = null;
@@ -483,38 +468,39 @@ class Heap {                                   // of nodes by (cost, tie)
 const LOOSE = { maxUp: 1, maxDown: 1, avoidStreets: false };
 
 class Graph {
-  constructor(groups, net_) {
+  /** squares: what it is made of; box: the area they cover together, or null when they are all there is. */
+  constructor(squares, box) {
     let most = 0, pieces = 0;
-    for (const g of groups) { most += g.nodeCount; pieces += g.pa.length; }
-    pieces += net_.missing.length / 4;
+    for (const g of squares) { most += g.nodeCount; pieces += g.pa.length + g.missing.length / 4; }
     const index = new NodeIndex(most), ila = new Int32Array(most), ilo = new Int32Array(most), height = new Float32Array(most);
     let ea = new Int32Array(pieces), eb = new Int32Array(pieces), slope = new Float32Array(pieces), length = new Float32Array(pieces);
-    let kind = new Uint8Array(pieces), priv = new Uint8Array(pieces), src = new Uint8Array(pieces), nn = 0, ne = 0;
+    let kind = new Uint8Array(pieces), priv = new Uint8Array(pieces), src = new Uint8Array(pieces), extra = new Float32Array(pieces), nn = 0, ne = 0;
     const snap = new Uint8Array(most);
-    for (const g of groups) {
-      const local = new Int32Array(g.nodeCount).fill(-1);
+    for (const g of squares) {
+      const local = new Int32Array(g.nodeCount).fill(-1), { at, meters } = g.extra;
       const node = i => {
         if (local[i] >= 0) return local[i];
         const la = g.ila[i], lo = g.ilo[i], h = index.slot(la, lo);
         if (index.id[h] < 0) { index.id[h] = nn; index.la[h] = la; index.lo[h] = lo; ila[nn] = la; ilo[nn] = lo; height[nn] = g.height[i]; nn++; }
         return (local[i] = index.id[h]);
       };
-      for (let i = 0, n = g.pa.length; i < n; i++) {
-        const k = g.kind[i];
+      for (let i = 0, j = 0, n = g.pa.length; i < n; i++) {
+        const k = g.kind[i], more = at[j] === i ? meters[j++] : 0;
         if (k === 7 || k === 8) continue;      // steps and streets with no sidewalk are never used
         const a = node(g.pa[i]), b = node(g.pb[i]);
         if (a === b) continue;
-        ea[ne] = a; eb[ne] = b; slope[ne] = g.slope[i]; kind[ne] = k; priv[ne] = g.priv[i]; src[ne] = g.source[i];
+        ea[ne] = a; eb[ne] = b; slope[ne] = g.slope[i]; kind[ne] = k; priv[ne] = g.priv[i]; src[ne] = g.source[i]; extra[ne] = more;
         length[ne] = metersBetween(ila[a] / 1e6, ilo[a] / 1e6, ila[b] / 1e6, ilo[b] / 1e6);
         if (g.main[i] && k <= 6) { snap[a] = 1; snap[b] = 1; }
         ne++;
       }
     }
     // crossings the map data is missing: used as unmarked crossings, never drawn
-    const firstUnmarked = ne, m = net_.missing;
-    for (let q = 0; q < m.length; q += 4) {
-      const a = index.get(m[q], m[q + 1]), b = index.get(m[q + 2], m[q + 3]);
-      if (a < 0 || b < 0 || a === b) continue;
+    const firstUnmarked = ne, had = new Set();
+    for (const { missing: m } of squares) for (let q = 0; q < m.length; q += 4) {
+      const a = index.get(m[q], m[q + 1]), b = index.get(m[q + 2], m[q + 3]), id = a * 8388608 + b;
+      if (a < 0 || b < 0 || a === b || had.has(id)) continue;      // two squares may both have it
+      had.add(id);
       const d = metersBetween(ila[a] / 1e6, ilo[a] / 1e6, ila[b] / 1e6, ilo[b] / 1e6);
       if (d < 0.5) continue;
       ea[ne] = a; eb[ne] = b; kind[ne] = CROSSING; src[ne] = 255;
@@ -522,7 +508,7 @@ class Graph {
       ne++;
     }
     ea = ea.subarray(0, ne); eb = eb.subarray(0, ne); slope = slope.subarray(0, ne); length = length.subarray(0, ne);
-    kind = kind.subarray(0, ne); priv = priv.subarray(0, ne); src = src.subarray(0, ne);
+    kind = kind.subarray(0, ne); priv = priv.subarray(0, ne); src = src.subarray(0, ne); extra = extra.subarray(0, ne);
     // the pieces at each node, in compressed rows
     const off = new Int32Array(nn + 1);
     for (let e = 0; e < ne; e++) { off[ea[e] + 1]++; off[eb[e] + 1]++; }
@@ -533,17 +519,8 @@ class Graph {
       let k = fill[a]++; adjV[k] = b; adjE[k] = e; adjD[k] = 1;
       k = fill[b]++; adjV[k] = a; adjE[k] = e; adjD[k] = -1;
     }
-    // places where a route would cross a road without using a crossing: meters added to that piece
-    const extra = new Float32Array(ne), c = net_.cuts;
-    for (let q = 0; q < c.length; q += 5) {
-      const a = index.get(c[q], c[q + 1]);
-      if (a < 0) continue;
-      const b = index.get(c[q + 2], c[q + 3]);
-      if (b < 0 || a === b) continue;
-      for (let k = off[a]; k < off[a + 1]; k++) if (adjV[k] === b) { const e = adjE[k]; if (kind[e] === 4 || kind[e] === 6 || kind[e] === 9) extra[e] = c[q + 4]; }
-    }
-    Object.assign(this, { ids: groups.map(g => g.id).sort((p, q) => p - q), nn, ne, ila, ilo, height, ea, eb, slope, length, kind, priv, src, firstUnmarked, extra, off, adjV, adjE, adjD });
-    this.spot = this.placeSpots(net_.spots, groups);
+    Object.assign(this, { squares, box, nn, ne, ila, ilo, height, ea, eb, slope, length, kind, priv, src, firstUnmarked, extra, off, adjV, adjE, adjD });
+    this.spot = this.placeSpots();
     let count = 0;
     for (let i = 0; i < nn; i++) count += snap[i];
     this.snapNodes = new Int32Array(count);
@@ -552,16 +529,13 @@ class Graph {
   }
 
   /** Short steep spots, each on the piece it sits on: the same kind of path, within 4 m. Per piece the steepest one, below zero if it goes down from ea to eb. */
-  placeSpots(s, groups) {
-    const { ne, nn, ila, ilo, ea, eb, kind, slope, firstUnmarked } = this, out = new Float32Array(ne);
-    const mx = 111320 * Math.cos(33.7 * RAD), my = 111320, C = 20;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i < nn; i++) { if (ila[i] < y0) y0 = ila[i]; if (ila[i] > y1) y1 = ila[i]; if (ilo[i] < x0) x0 = ilo[i]; if (ilo[i] > x1) x1 = ilo[i]; }
-    const here = [];
-    for (let i = 0; i < s.n; i++) if (s.lat[i] * 1e6 >= y0 - 100 && s.lat[i] * 1e6 <= y1 + 100 && s.lon[i] * 1e6 >= x0 - 100 && s.lon[i] * 1e6 <= x1 + 100) here.push(i);
+  placeSpots() {
+    const { squares, ne, ila, ilo, ea, eb, kind, slope, firstUnmarked } = this, out = new Float32Array(ne);
+    const mx = 111320 * Math.cos(33.7 * RAD), my = 111320, C = 20, here = [];
+    for (const { spots: s } of squares) for (let i = 0; i < s.n; i++) here.push({ x: s.lon[i] * mx, y: s.lat[i] * my, kind: s.kind[i], bearing: s.bearing[i], percent: s.percent[i] });
     if (!here.length) return out;
     const key = (x, y) => Math.floor(x / C) * 4194304 + Math.floor(y / C), wanted = new Map();
-    for (const i of here) { const x = s.lon[i] * mx, y = s.lat[i] * my; for (let dx = -C; dx <= C; dx += C) for (let dy = -C; dy <= C; dy += C) { const k = key(x + dx, y + dy); if (!wanted.has(k)) wanted.set(k, []); } }
+    for (const { x, y } of here) for (let dx = -C; dx <= C; dx += C) for (let dy = -C; dy <= C; dy += C) { const k = key(x + dx, y + dy); if (!wanted.has(k)) wanted.set(k, []); }
     for (let e = 0; e < firstUnmarked; e++) {
       if (kind[e] > 3) continue;
       const a = ea[e], b = eb[e], ax = ilo[a] / 1e6 * mx, ay = ila[a] / 1e6 * my, bx = ilo[b] / 1e6 * mx, by = ila[b] / 1e6 * my;
@@ -571,8 +545,7 @@ class Graph {
       if (k3 !== k1 && k3 !== k2 && (l = wanted.get(k3))) l.push(e);
     }
     const byEnds = new Map(), ends = (p, q) => Math.min(p, q) * 8388608 + Math.max(p, q);
-    for (const i of here) {
-      const x = s.lon[i] * mx, y = s.lat[i] * my, k = s.kind[i];
+    for (const { x, y, kind: k, bearing: way, percent } of here) {
       let best = -1, bestD = 4;
       for (let dx = -C; dx <= C; dx += C) for (let dy = -C; dy <= C; dy += C) for (const e of wanted.get(key(x + dx, y + dy)) || []) {
         if (kind[e] !== k) continue;
@@ -582,8 +555,8 @@ class Graph {
       if (best < 0) continue;
       const low = Math.min(ea[best], eb[best]), high = Math.max(ea[best], eb[best]), id = ends(low, high);
       let climbs = (slope[best] >= 0) === (ea[best] === low);          // no bearing: the piece's own slope says
-      if (s.bearing[i] >= 0) { const b = s.bearing[i] * RAD; climbs = (ilo[high] - ilo[low]) / 1e6 * mx * Math.sin(b) + (ila[high] - ila[low]) / 1e6 * my * Math.cos(b) >= 0; }
-      const v = Math.fround(s.percent[i] / 100);
+      if (way >= 0) { const b = way * RAD; climbs = (ilo[high] - ilo[low]) / 1e6 * mx * Math.sin(b) + (ila[high] - ila[low]) / 1e6 * my * Math.cos(b) >= 0; }
+      const v = Math.fround(percent / 100);
       if (v > Math.abs(byEnds.get(id) || 0)) byEnds.set(id, climbs ? v : -v);
     }
     if (byEnds.size) for (let e = 0; e < ne; e++) if (kind[e] <= 3) { const v = byEnds.get(ends(ea[e], eb[e])); if (v) out[e] = ea[e] <= eb[e] ? v : -v; }
@@ -635,9 +608,10 @@ class Graph {
     }
     this.c1 = C1; this.c2 = C2; this.costKey = key;
   }
-  search(seeds, target, o) {
+  /** The cheapest ways from the seeds; `back`: the ways to them. */
+  search(seeds, target, o, back) {
     this.costs(o);
-    const { cost, prevNode, prevEdge, prevDir, off, adjV, adjE, adjD, c1, c2 } = this, heap = new Heap();
+    const { cost, prevNode, prevEdge, prevDir, off, adjV, adjE, adjD } = this, c1 = back ? this.c2 : this.c1, c2 = back ? this.c1 : this.c2, heap = new Heap();
     cost.fill(Infinity); prevNode.fill(-1);
     for (const [n, c] of seeds) if (c < cost[n]) { cost[n] = c; heap.push(c, 0, n); }
     while (heap.n) {
@@ -652,8 +626,8 @@ class Graph {
     }
   }
   /** The route whose steepest stretch, measured against the limits, is as gentle as possible (then the shortest). */
-  gentlest(from, to, o) {
-    const { cost, prevNode, prevEdge, prevDir, off, adjV, adjE, adjD, slope, length } = this, heap = new Heap(), dist = new Float64Array(this.nn).fill(Infinity);
+  gentlest(from, to, o, back) {
+    const { cost, prevNode, prevEdge, prevDir, off, adjV, adjE, adjD, slope, length } = this, heap = new Heap(), dist = new Float64Array(this.nn).fill(Infinity), sign = back ? -1 : 1;
     cost.fill(Infinity); prevNode.fill(-1);
     cost[from] = 0; dist[from] = 0;
     heap.push(0, 0, from);
@@ -665,11 +639,12 @@ class Graph {
       for (let q = off[u]; q < off[u + 1]; q++) {
         const e = adjE[q], dir = adjD[q], v = adjV[q], kf = this.factor(e, o);
         if (kf === Infinity) continue;
-        const sl = slope[e] * dir, r = Math.ceil(Math.max(Math.max(0, sl) / o.maxUp, Math.max(0, -sl) / o.maxDown) * 100) / 100;
+        const sl = slope[e] * dir * sign, r = Math.ceil(Math.max(Math.max(0, sl) / o.maxUp, Math.max(0, -sl) / o.maxDown) * 100) / 100;
         const nw = Math.max(w, r), nd = d + length[e] * kf;
         if (nw < cost[v] || (nw === cost[v] && nd < dist[v])) { cost[v] = nw; dist[v] = nd; prevNode[v] = u; prevEdge[v] = e; prevDir[v] = dir; heap.push(nw, nd, v); }
       }
     }
+    return dist[to];
   }
   path(target) {
     if (target < 0 || this.cost[target] === Infinity) return null;
@@ -705,26 +680,51 @@ class Graph {
     this.search(this.near(from, 150).map(([n, d]) => [n, d * 20]), -1, o);
     let best = -1, bestCost = Infinity;
     for (const [n, d] of this.near(to, 150)) { const c = this.cost[n] + d * 20; if (c < bestCost) { bestCost = c; best = n; } }
-    if (best < 0) return null;
+    if (best < 0) {
+      if (!this.stays()) { this.search(this.near(to, 150).map(([n]) => [n, 0]), -1, o, true); if (!this.stays()) return { more: Infinity }; }
+      return null;
+    }
+    if (bestCost + 300 > this.wayRound(from, to)) return { more: bestCost + 300 };
     const p = this.path(best);
     if (!p) return null;
     const first = p.nodes[0], last = p.nodes[p.nodes.length - 1];
     if (first === from && last === to) return null;
     const r = this.result(p, 'nearby', o);
-    if (first !== from) { this.search([[from, 0]], first, LOOSE); const g = this.path(first); if (g) r.gaps.push(this.line(g.nodes)); }
-    if (last !== to) { this.search([[last, 0]], to, LOOSE); const g = this.path(to); if (g) r.gaps.push(this.line(g.nodes)); }
-    return r;
+    let sure = true;
+    const gap = (a, b) => { this.search([[a, 0]], b, LOOSE); const g = this.path(b); if (this.cost[b] > this.wayRound(a, b)) sure = false; if (g) r.gaps.push(this.line(g.nodes)); };
+    if (first !== from) gap(from, first);
+    if (last !== to) gap(last, to);
+    return sure ? r : { more: Infinity };
   }
-  /** A route within the limits; else one that starts or ends a little away from the places; else the gentlest one. */
+  /** What a path between two nodes costs at least if it leaves the box of squares this graph was made of. */
+  wayRound(a, b) {
+    if (!this.box) return Infinity;
+    const [x0, y0, x1, y1] = this.box, ax = px(this.lon(a)), ay = py(this.lat(a)), bx = px(this.lon(b)), by = py(this.lat(b)), w = Math.abs(ax - bx), h = Math.abs(ay - by);
+    return Math.min(Math.hypot(ax + bx - 2 * x0, h), Math.hypot(2 * x1 - ax - bx, h), Math.hypot(ay + by - 2 * y0, w), Math.hypot(2 * y1 - ay - by, w)) / perMeterAt(Math.max(this.lat(a), this.lat(b))) * 0.998;
+  }
+  /** Whether what the last search reached for less than `below` stays clear of the edge of the box, so there is no way on outside it either. */
+  stays(below = Infinity) {
+    if (!this.box) return true;
+    const { cost, ila, ilo } = this, m = perMeterAt(34) * 150, la0 = latOf(this.box[3] - m) * 1e6, la1 = latOf(this.box[1] + m) * 1e6, lo0 = lonOf(this.box[0] + m) * 1e6, lo1 = lonOf(this.box[2] - m) * 1e6;
+    for (let i = 0; i < this.nn; i++) if (cost[i] < below && (ila[i] < la0 || ila[i] > la1 || ilo[i] < lo0 || ilo[i] > lo1)) return false;
+    return true;
+  }
+  /** A route within the limits; else one that starts or ends a little away from the places; else the gentlest one.
+      {more: cost}: a better one may lead through squares this graph does not have; without a cost, any of them. */
   route(from, to, o) {
     this.search([[from, 0]], to, o);
     let p = this.path(to);
-    if (p) return this.result(p, 'within', o);
+    if (p) return this.cost[to] <= this.wayRound(from, to) ? this.result(p, 'within', o) : { more: this.cost[to] };
+    if (!this.stays()) { this.search([[to, 0]], -1, o, true); if (!this.stays()) return { more: Infinity }; }
     const r = this.nearby(from, to, o);
     if (r) return r;
-    this.gentlest(from, to, o);
+    const far = this.gentlest(from, to, o), worst = this.cost[to];
     p = this.path(to);
-    return p ? this.result(p, 'gentlest', o) : null;
+    if (!p) return this.box ? { more: Infinity } : null;
+    const g = this.result(p, 'gentlest', o);
+    if (far > this.wayRound(from, to)) return { more: far };
+    if (!this.stays(worst)) { this.gentlest(to, from, o, true); if (!this.stays(worst)) return { more: Infinity }; }
+    return g;
   }
   /** What is within `range` meters of walking, along stretches no steeper than the uphill limit either way, so the same way leads back. */
   reach(start, range, o) {
@@ -747,13 +747,25 @@ class Graph {
   }
 }
 let graphNow = null;
-async function graphOf(ids) {
-  const key = ids.join('-');
-  if (graphNow && graphNow.key === key) return graphNow.graph;
-  const [n, ...groups] = await Promise.all([net(), ...ids.map(group)]);
+/** The graph of a box (in map points, grown to whole squares); without a box, of everything in these groups. */
+async function graphOf(box, ids) {
+  const want = new Set(), add = b => { for (let cx = Math.floor(b[0] / SIDE); cx <= Math.floor(b[2] / SIDE); cx++) for (let cy = Math.floor(b[1] / SIDE); cy <= Math.floor(b[3] / SIDE); cy++) want.add(cx * 65536 + cy); };
+  if (box) { add(box); box = [Math.floor(box[0] / SIDE) * SIDE, Math.floor(box[1] / SIDE) * SIDE, Math.floor(box[2] / SIDE + 1) * SIDE, Math.floor(box[3] / SIDE + 1) * SIDE]; }
+  else for (const g of GROUPS) if (ids.includes(g.id)) add(g.box);
+  const now = graphNow, key = box ? '' : ids.join('-');
+  if (now && (box ? now.box && now.box[0] <= box[0] && now.box[1] <= box[1] && now.box[2] >= box[2] && now.box[3] >= box[3] : now.key === key)) return now.graph;
+  const squares = (await Promise.all([...want].sort((a, b) => a - b).map(k => square(k >> 16, k & 65535)))).filter(Boolean);
   graphNow = null;                             // let go of the old one before the new one is made
-  graphNow = { key, graph: new Graph(groups, n) };
+  graphNow = { key, box, graph: new Graph(squares, box) };
   return graphNow.graph;
+}
+const around = (p, meters) => { const x = px(p.lon), y = py(p.lat), r = perMeterAt(p.lat) * meters; return [x - r, y - r, x + r, y + r]; };
+const both = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+/** The box no path of this length between two places can leave. */
+function roomFor(a, b, meters) {
+  const x1 = px(a.lon), y1 = py(a.lat), x2 = px(b.lon), y2 = py(b.lat), d = Math.hypot(x2 - x1, y2 - y1) || 1e-9, long = Math.max(d, meters * 1.005 * perMeterAt(Math.max(a.lat, b.lat))) / 2, short2 = long * long - d * d / 4;
+  const c = (x2 - x1) / d, s = (y2 - y1) / d, w = Math.sqrt(long * long * c * c + short2 * s * s), h = Math.sqrt(long * long * s * s + short2 * c * c), x = (x1 + x2) / 2, y = (y1 + y2) / 2;
+  return [x - w, y - h, x + w, y + h];
 }
 /** The groups a route between two places may need: every group within 1.5 km of the box around them. */
 function groupsBetween(a, b) {
@@ -793,41 +805,51 @@ async function route({ from, to, up, down, avoidStreets }) {
   const ids = groupsBetween(from, to);
   if (!ids.length) return { problem: 'outside' };
   if (ids.length > 16) return { problem: 'far' };
-  const [g] = await Promise.all([graphOf(ids), crossings()]), s = g.snap(from.lat, from.lon), t = g.snap(to.lat, to.lon);
-  if (s < 0) return { problem: 'startNoPath' };
-  if (t < 0) return { problem: 'endNoPath' };
-  if (s === t) return { problem: 'same' };
-  const r = g.route(s, t, { maxUp: up / 100, maxDown: down / 100, avoidStreets });
-  if (!r) return { problem: 'none' };
+  // first the squares close to the two places; more of them only if a better way might lead through there
+  const ends = both(around(from, 450), around(to, 450)), o = { maxUp: up / 100, maxDown: down / 100, avoidStreets };
+  let g, r, box = both(ends, roomFor(from, to, 1.5 * distance(from.lat, from.lon, to.lat, to.lon) + 600));
+  for (let turn = 1; ; turn++) {
+    g = await graphOf(box, ids);
+    const s = g.snap(from.lat, from.lon), t = g.snap(to.lat, to.lon);
+    if (s < 0) return { problem: 'startNoPath' };
+    if (t < 0) return { problem: 'endNoPath' };
+    if (s === t) return { problem: 'same' };
+    r = g.route(s, t, o);
+    if (!r) return { problem: 'none' };
+    if (!r.more) break;
+    const [x0, y0, x1, y1] = g.box;
+    box = turn > 2 ? null : r.more < Infinity ? both(ends, roomFor({ lat: g.lat(s), lon: g.lon(s) }, { lat: g.lat(t), lon: g.lon(t) }, r.more + 5)) : turn < 2 ? [x0 - SIDE / 2, y0 - SIDE / 2, x1 + SIDE / 2, y1 + SIDE / 2] : null;
+  }
   r.grades = grades(r);
-  r.curbs = await curbsOf(r);
-  r.steps = await stepsOf(r, ids);
+  r.curbs = curbsOf(r, g.squares);
+  const xs = r.line.map(p => px(p[0])), ys = r.line.map(p => py(p[1])), m = perMeterAt(from.lat) * 60, near = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m];
+  r.steps = await stepsOf(r, g.squares, ids.filter(id => touches(GROUPS.find(a => a.id === id).box, near)));
   return { route: r };
 }
 
 /* ---------- the curbs of the crossings a route uses ---------- */
-/** The crossing on this stretch of route, if one lies within meters of it: the one with the most cautious record, then the nearest. */
-function crossingOn(c, line, i0, i1, meters) {
+/** What is recorded about the curbs of the crossing on this stretch of route, if one lies within meters of it: the most cautious record, then the nearest. */
+function curbOn(squares, line, i0, i1, meters) {
   const pts = [];
   for (let i = i0; i <= i1; i++) pts.push([px(line[i][0]), py(line[i][1])]);
-  const r = perMeterAt(line[i0][1]) * meters, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  let best = -1, bestD = Infinity;
-  c.grid.each(Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r, i => {
+  const r = perMeterAt(line[i0][1]) * meters, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), box = [Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r];
+  let curb = CURB.unknown, bestD = Infinity;
+  for (const { box: own, crossings: c } of squares) if (touches(own, box)) c.grid.each(...box, i => {
     let d = pts.length === 1 ? toSegment(c.nx[i], c.ny[i], ...pts[0], ...pts[0]) : Infinity;
     for (let k = 0; k < pts.length - 1; k++) d = Math.min(d, toSegment(c.nx[i], c.ny[i], ...pts[k], ...pts[k + 1]));
     if (d > r) return;
     d += caution(c.curb[i]) * 1e9;
-    if (d < bestD) { bestD = d; best = i; }
+    if (d < bestD) { bestD = d; curb = c.curb[i]; }
   });
-  return best;
+  return curb;
 }
-async function curbsOf(r) {
-  const c = await crossings(), s = { ramps: 0, raised: 0, rolled: 0, likely: 0, unknown: 0, raisedAt: [] }, n = r.kinds.length;
+function curbsOf(r, squares) {
+  const s = { ramps: 0, raised: 0, rolled: 0, likely: 0, unknown: 0, raisedAt: [] }, n = r.kinds.length;
   for (let i = 0; i < n;) {
     if (r.kinds[i] !== CROSSING) { i++; continue; }
     let j = i;
     while (j + 1 < n && r.kinds[j + 1] === CROSSING) j++;
-    const hit = crossingOn(c, r.line, i, j + 1, 4), k = hit < 0 ? CURB.unknown : c.curb[hit];
+    const k = curbOn(squares, r.line, i, j + 1, 4);
     if (goodCurb(k)) s.ramps++;
     else if (k === CURB.raised) { s.raised++; s.raisedAt.push(i); }
     else if (k === CURB.rolled) s.rolled++;
@@ -893,8 +915,8 @@ function bearing(a, b) {                       // [lon, lat]
   const d = Math.atan2((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) / RAD;
   return d < 0 ? d + 360 : d;
 }
-async function stepsOf(r, ids) {
-  const list = (await Promise.all(ids.map(roads))).filter(Boolean), c = await crossings(), n = r.line.length, pieces = [];
+async function stepsOf(r, squares, ids) {
+  const list = (await Promise.all(ids.map(roads))).filter(Boolean), n = r.line.length, pieces = [];
   if (n < 2) return [];
   for (let i = 0; i < n - 1; i++) {
     const a = r.line[i], b = r.line[i + 1], length = r.at[i + 1] - r.at[i], k = r.kinds[i], last = pieces[pieces.length - 1];
@@ -953,7 +975,7 @@ async function stepsOf(r, ids) {
       up = Math.max(up, p.slope); down = Math.max(down, -p.slope);
     }
     const s = { cat: l.cat, name: l.name, turn, first: index === 0, head: Math.floor(((startBearing(l) + 22.5) % 360) / 45) % 8, kind: main, meters: len(l), up, down, at: l.first };
-    if (l.cat === CROSS) { const hit = crossingOn(c, r.line, l.first, l.last + 1, 4); s.curb = hit < 0 ? CURB.unknown : c.curb[hit]; }
+    if (l.cat === CROSS) s.curb = curbOn(squares, r.line, l.first, l.last + 1, 4);
     return s;
   });
   steps.push({ arrive: true, at: n - 1, meters: 0, up: 0, down: 0 });
@@ -1037,8 +1059,7 @@ function outline(lines, radius, cell, perMeter) {
 async function reach({ lat, lon, miles, limit, avoidStreets }) {
   await ready;
   if (!covers(lat, lon)) return { problem: 'outside' };
-  const range = miles * 1609.344, r = perMeterAt(lat) * range, x = px(lon), y = py(lat), box = [x - r, y - r, x + r, y + r];
-  const ids = GROUPS.filter(g => touches(g.box, box)).map(g => g.id).sort((p, q) => p - q), [g, index] = await Promise.all([graphOf(ids), places()]), s = g.snap(lat, lon);
+  const range = miles * 1609.344, [g, index] = await Promise.all([graphOf(around({ lat, lon }, range + 450)), places()]), s = g.snap(lat, lon);
   if (s < 0) return { problem: 'startNoPath' };
   const { lines, far } = g.reach(s, range, { maxUp: limit, maxDown: limit, avoidStreets }), shape = outline(lines, Math.max(35, range / 32), Math.max(8, range / 80), perMeterAt(lat));
   // how far it is to walk to a place: to the path nearest to it, the one a route would end on, if within 120 m
@@ -1159,16 +1180,6 @@ class Places {
     return best;
   }
   number(a) { let s = ''; for (let k = this.numOff[a]; k < this.numOff[a + 1]; k++) s += String.fromCharCode(this.numBytes[k]); return s; }
-  /** The nearest mapped address to a point, such as "120 Meander", if one is within `meters`. */
-  address(lat, lon, meters = 60) {
-    const la = Math.round(lat * 1e5), lo = Math.round(lon * 1e5), limit = meters / 1.11, { ala, alo, start } = this;
-    let best = -1, bestD = limit * limit;
-    for (let i = 0, n = ala.length; i < n; i++) { const dy = ala[i] - la; if (dy > limit || dy < -limit) continue; const dx = alo[i] - lo, d = dy * dy + dx * dx * 0.69; if (d < bestD) { bestD = d; best = i; } }
-    if (best < 0) return null;
-    let low = 0, high = start.length - 1;
-    while (high - low > 1) { const mid = (low + high) >> 1; if (start[mid] <= best) low = mid; else high = mid; }
-    return low < this.streets.length ? this.number(best) + ' ' + this.streets[low] : null;
-  }
   /** Places and addresses for what was typed; equally good ones come nearest first. */
   search(query, near, limit = 25) {
     const tokens = searchKey(query.replace(/#/g, ' unit ')).split(' ').filter(Boolean);
@@ -1302,17 +1313,43 @@ function addresses() {
 }
 
 /* ---------- what the page can ask for ---------- */
+/* ---------- the house number at a spot, from small squares of their own (d/a) ---------- */
+const doorsP = new Map();
+function doors(cx, cy) {
+  const id = cx + '/' + cy;
+  if (!doorsP.has(id)) {
+    const p = have().then(h => among(h.a[cx], cy) ? getPacked('a/' + id + '.oca').then(b => {
+      const v = new DataView(b), ns = v.getUint32(4, true), n = v.getUint32(8, true), text = new TextDecoder(), names = [];
+      let o = 20 + 7 * n, q = o;
+      for (let i = 0; i < n; i++) q += v.getUint8(20 + 6 * n + i);
+      for (let i = 0; i < ns; i++) { const l = v.getUint8(q); names.push(text.decode(new Uint8Array(b, q + 1, l))); q += 1 + l; }
+      return Array.from({ length: n }, (_, i) => { const l = v.getUint8(20 + 6 * n + i), number = text.decode(new Uint8Array(b, o, l)); o += l; return [v.getInt32(12, true) + v.getUint16(20 + 2 * i, true), v.getInt32(16, true) + v.getUint16(20 + 2 * n + 2 * i, true), number + ' ' + names[v.getUint16(20 + 4 * n + 2 * i, true)]]; });
+    }) : []);
+    p.catch(() => doorsP.delete(id));
+    doorsP.set(id, p);
+  }
+  return doorsP.get(id);
+}
+/** The nearest mapped address to a point, such as "120 Meander", if one is within 60 m. */
+async function address({ lat, lon }) {
+  const b = around({ lat, lon }, 65), list = [], la = Math.round(lat * 1e5), lo = Math.round(lon * 1e5);
+  for (let cx = Math.floor(b[0] / SIDE); cx <= Math.floor(b[2] / SIDE); cx++) for (let cy = Math.floor(b[1] / SIDE); cy <= Math.floor(b[3] / SIDE); cy++) list.push(doors(cx, cy));
+  let best = null, bestD = (60 / 1.11) ** 2;
+  for (const l of await Promise.all(list)) for (const [a, o, name] of l) { const dy = a - la, dx = o - lo, d = dy * dy + dx * dx * 0.69; if (d < bestD) { bestD = d; best = name; } }
+  return best;
+}
+
 const CALLS = {
-  start, route, reach, tap,
+  start, route, reach, tap, address,
   tile: ({ z, x, y, limit }) => slopeTile(z, x, y, limit),
   far: ({ z, x, y }) => getPacked('s/' + z + '/' + x + '/' + y + '.bin'),
   base: ({ z, x, y }) => getPacked('t/' + z + '/' + x + '/' + y + '.bin'),
   unpack: ({ data }) => unpack(data),
-  places: async () => { await places(); addresses().catch(() => {}); return true; },
+  places: async () => { await places(); return true; },
+  /** Fetches the squares around a start while the destination is still being chosen. */
+  warm: async p => { await ready; if (covers(p.lat, p.lon)) await squaresIn(around(p, 1200)); },
   search: async ({ text, near, limit }) => { const list = await (/\d/.test(text) ? addresses() : places()), hits = list.search(text, near, limit); return hits.length ? hits : list.closest(text, near); },
-  address: async ({ lat, lon }) => (await addresses()).address(lat, lon),
-  covers: async ({ lat, lon }) => { await ready; return covers(lat, lon); },
-  warm: async ({ from, to }) => { await ready; const ids = groupsBetween(from, to); if (ids.length && ids.length <= 16) await graphOf(ids); return true; }
+  covers: async ({ lat, lon }) => { await ready; return covers(lat, lon); }
 };
 if (typeof self !== 'undefined' && typeof WorkerGlobalScope !== 'undefined') self.onmessage = async e => {
   const { id, call, args } = e.data;
@@ -1321,4 +1358,4 @@ if (typeof self !== 'undefined' && typeof WorkerGlobalScope !== 'undefined') sel
     self.postMessage({ id, value }, value instanceof ArrayBuffer ? [value] : []);
   } catch (err) { self.postMessage({ id, error: String((err && err.message) || err) }); }
 };
-if (typeof module !== 'undefined') module.exports = { farTile, CALLS, Group, Graph, Places, Ramp, inflate, outline, getPacked, group, net, crossings, searchKey };
+if (typeof module !== 'undefined') module.exports = { CALLS, Group, Graph, Places, Ramp, Writer, WORLD, layer, slopeLines, tileBox, inflate, outline, searchKey };
