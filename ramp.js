@@ -38,5 +38,5 @@ const RAMP = (() => {
     color(s) { return s < 0 ? this.down.color(s) : this.up.color(s); }
     bin(s) { return s < 0 ? 100 + this.down.bin(s) : this.up.bin(s); }
   }
-  return { Ramp, RouteRamp, BINS, OVER: '#8b1a2b', STEPS: '#1b232b', NONE: '#7b8691', MARK: '#1a73e8' };
+  return { Ramp, RouteRamp, BINS, OVER: '#8b1a2b', STEPS: '#1b232b', NONE: '#7b8691', TRAIL: '#a07f4f', ROUGH: '#c9a26a', MARK: '#1a73e8' };
 })();

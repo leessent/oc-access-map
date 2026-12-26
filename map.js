@@ -187,6 +187,7 @@ class AccessMap {
       { id: 'overview', type: 'raster', source: 'ov', maxzoom: 11.5, paint: { 'raster-fade-duration': 0, 'raster-opacity': zoomed(10.95, .95, 11.5, 0) } },
       { id: 'far', type: 'line', source: 'far', 'source-layer': 'far', maxzoom: 13.7, layout: round, paint: { 'line-color': this.farColors(ramp), 'line-width': zoomed(11, .85, 12, 1.15, 13, 1.35), 'line-opacity': zoomed(13.3, 1, 13.7, 0) } },
       line('none', ['==', ['get', 'b'], 22], { 'line-color': RAMP.NONE, 'line-width': width(.55) }),
+      line('trail', ['==', ['get', 'b'], 23], { 'line-color': RAMP.TRAIL, 'line-width': width(.5), 'line-dasharray': [2.6, 2] }, { 'line-cap': 'butt' }),
       line('slope', ['<', ['get', 'b'], 20], { 'line-color': this.colors(ramp), 'line-width': width(1) }),
       line('steps', ['==', ['get', 'b'], 21], { 'line-color': RAMP.STEPS, 'line-width': width(1), 'line-dasharray': [.7, .7] }, { 'line-cap': 'butt' }),
       line('over', ['==', ['get', 'b'], 20], { 'line-color': RAMP.OVER, 'line-width': width(.75), 'line-dasharray': [2.4, 2.9] }),
@@ -269,11 +270,12 @@ class AccessMap {
   showRoute(r, up, down) {
     if (!r) { this.set('route', NONE); this.set('grade', NONE); this.routeBox = null; return; }
     const ramp = new RAMP.RouteRamp(up / 100, down / 100), f = [feature('LineString', r.line, { k: 'way', c: r.kind === 'gentlest' ? '#c25e00' : '#203f8c' })], n = r.line.length;
-    for (let j = 1, from = 1; j < n; j++) {
-      const b = ramp.bin(r.slope[j]);
-      if (j === n - 1 || ramp.bin(r.slope[j + 1]) !== b) { f.push(feature('LineString', r.line.slice(from - 1, j + 1), { k: 'slope', c: ramp.color(r.slope[j]) })); from = j + 1; }
+    const rough = j => r.kinds[j - 1] >= 10, bin = j => rough(j) ? -1 : ramp.bin(r.slope[j]);      // an unpaved stretch is brown
+    for (let j = 1, from = 1; j < n; j++) if (j === n - 1 || bin(j + 1) !== bin(j)) {
+      f.push(feature('LineString', r.line.slice(from - 1, j + 1), { k: 'slope', c: rough(j) ? RAMP.ROUGH : ramp.color(r.slope[j]) })); from = j + 1;
     }
-    for (const g of r.gaps) if (g.length > 1) f.push(feature('LineString', g, { k: 'gap' }));
+    const ends = (r.ends || []).map(e => e.line);
+    for (const g of [...r.gaps, ...ends]) if (g.length > 1) f.push(feature('LineString', g, { k: 'gap' }));
     this.set('route', all(f));
     this.set('grade', all(r.grades.map(([lon, lat, s]) => {
       const text = (s > 0 ? '↑' : '↓') + Math.round(Math.abs(s) * 100) + '%', color = ramp.color(s), id = 'g' + text + color;
@@ -281,7 +283,7 @@ class AccessMap {
       return feature('Point', [lon, lat], { i: id, s: -Math.abs(s) });
     })));
     const box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const l of [r.line, ...r.gaps]) for (const [x, y] of l) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+    for (const l of [r.line, ...r.gaps, ...ends]) for (const [x, y] of l) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
     this.routeBox = box;
   }
   fitRoute(o) { if (this.routeBox) { const r = this.room(26); r.top += 22; r.right += this.pad.left > 100 ? 14 : 50; this.fit(this.routeBox, Object.assign({ room: r }, o)); } }

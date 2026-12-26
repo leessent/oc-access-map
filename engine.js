@@ -151,7 +151,7 @@ class Grid {
 }
 
 /* ---------- one square of the map: its nodes, the short pieces between them, and what goes with them ---------- */
-const GAP = 9;
+const GAP = 9, TRAIL = 10, GOLF = 11;          // kinds: a street beside a mapped sidewalk; an unpaved path or trail; a golf cart path
 class Group {
   constructor(id, buffer) {
     const v = new DataView(buffer);
@@ -225,7 +225,7 @@ function toSegment(x, y, x1, y1, x2, y2) {
   const qx = x1 + t * dx - x, qy = y1 + t * dy - y;
   return Math.sqrt(qx * qx + qy * qy);
 }
-/** Consecutive pieces of a chain joined until a span is at least `min` long. Steps and streets with no sidewalk never join other kinds. */
+/** Consecutive pieces of a chain joined until a span is at least `min` long. Steps, streets with no sidewalk and trails never join other kinds. */
 function joined(min, g, x0, y0, w, h, cell) {
   const { pa, pb, slope, kind, nx, ny } = g, n = pa.length, A = [], B = [], S = [], K = [];
   let start = -1, end = -1, length = 0, rise = 0, first = 0, family = -1;
@@ -233,7 +233,7 @@ function joined(min, g, x0, y0, w, h, cell) {
   for (let i = 0; i < n; i++) {
     const k = kind[i];
     if (k === GAP) { close(); continue; }
-    const f = k === 7 ? 1 : k === 8 ? 2 : 0, p = pa[i], q = pb[i], dx = nx[q] - nx[p], dy = ny[q] - ny[p], d = Math.sqrt(dx * dx + dy * dy);
+    const f = k === 7 ? 1 : k === 8 ? 2 : k >= TRAIL ? 3 : 0, p = pa[i], q = pb[i], dx = nx[q] - nx[p], dy = ny[q] - ny[p], d = Math.sqrt(dx * dx + dy * dy);
     if (start < 0 || p !== end || f !== family) { close(); start = p; first = k; family = f; }
     end = q; length += d; rise += Math.abs(slope[i]) * d;
     if (length >= min) close();
@@ -367,11 +367,11 @@ function slopeLines(from, z, x, y, count, at, binOf, snap = 1) {
   geoms.forEach((geom, bin) => { if (geom) features.push({ type: 2, geom, tags: [bin] }); });
   return features;
 }
-/** Steps are 21, streets with no sidewalk 22. */
+/** Steps are 21, streets with no sidewalk 22, trails 23. */
 async function slopeTile(z, x, y, limit) {
   await ready;
   const S = WORLD / 2 ** z, x0 = x * S, y0 = y * S, k = EXTENT / S, ramp = new Ramp(limit);
-  const from = await squaresFor(z, x, y, tileBox(z, x, y)), out = new Writer(65536), lines = slopeLines(from, z, x, y, BINS + 3, LEVEL[z] || 0, (kd, s) => kd === 7 ? BINS + 1 : kd === 8 ? BINS + 2 : ramp.bin(s));
+  const from = await squaresFor(z, x, y, tileBox(z, x, y)), out = new Writer(65536), lines = slopeLines(from, z, x, y, BINS + 4, LEVEL[z] || 0, (kd, s) => kd === 7 ? BINS + 1 : kd === 8 ? BINS + 2 : kd >= TRAIL ? BINS + 3 : ramp.bin(s));
   if (lines.length) out.part(3, layer('slope', ['b'], lines));
   if (z >= 15 && from.length) {                // the rings at crossings and the short steep spots, close up
     const { crossings: c, spots: s } = from[0][0], here = [x0, y0, x0 + S, y0 + S], cf = [], sf = [];
@@ -421,7 +421,8 @@ async function tap({ lat, lon, unit, close, limit }) {
 }
 
 /* ---------- the walking network as one graph ---------- */
-const KIND_FACTOR = [1, 1, 1, 1, 1.25, 2.5, 1.05, Infinity, Infinity, 2];
+/* how many meters each meter counts as, by kind; unpaved paths, trails and golf cart paths only where there is no other way within 20 times the distance */
+const KIND_FACTOR = [1, 1, 1, 1, 1.25, 2.5, 1.05, Infinity, Infinity, 2, 20, 20];
 const CROSSING_COST = 15, PRIVATE_FACTOR = 3, UNMARKED_COST = 25, CROSSING = 1, STREET = 4, LOT = 5;
 
 /** Node numbers by position (millionths of a degree), in open addressing: much faster than a Map at a million nodes. */
@@ -639,7 +640,7 @@ class Graph {
       for (let q = off[u]; q < off[u + 1]; q++) {
         const e = adjE[q], dir = adjD[q], v = adjV[q], kf = this.factor(e, o);
         if (kf === Infinity) continue;
-        const sl = slope[e] * dir * sign, r = Math.ceil(Math.max(Math.max(0, sl) / o.maxUp, Math.max(0, -sl) / o.maxDown) * 100) / 100;
+        const sl = slope[e] * dir * sign, r = Math.max(this.kind[e] >= TRAIL ? 3 : 0, Math.ceil(Math.max(Math.max(0, sl) / o.maxUp, Math.max(0, -sl) / o.maxDown) * 100) / 100);      // a trail is as bad as three times the limit
         const nw = Math.max(w, r), nd = d + length[e] * kf;
         if (nw < cost[v] || (nw === cost[v] && nd < dist[v])) { cost[v] = nw; dist[v] = nd; prevNode[v] = u; prevEdge[v] = e; prevDir[v] = dir; heap.push(nw, nd, v); }
       }
@@ -656,7 +657,7 @@ class Graph {
 
   result(p, kind, o) {
     const n = p.nodes.length, r = {
-      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepPieces: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0,
+      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepPieces: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0,
       meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1)
     };
     r.height[0] = this.height[p.nodes[0]];
@@ -666,6 +667,7 @@ class Graph {
       before = r.kinds[k] = kd;
       if (Math.abs(along) > (along > 0 ? o.maxUp : o.maxDown)) { r.steepSpots++; if (Math.abs(along) > r.steepestSpot) { r.steepestSpot = Math.abs(along); r.steepestSpotUp = along > 0; } }
       r.meters += len;
+      if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len;
       if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] <= 1) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
       r.up = Math.max(r.up, s); r.down = Math.max(r.down, -s);
       if (s > 0) r.climb += s * len;
@@ -729,7 +731,7 @@ class Graph {
   /** What is within `range` meters of walking, along stretches no steeper than the uphill limit either way, so the same way leads back. */
   reach(start, range, o) {
     const { off, adjV, adjE, slope, length, ea, eb, ne } = this, far = new Float64Array(this.nn).fill(Infinity), heap = new Heap();
-    const open = e => Math.abs(slope[e]) <= o.maxUp + 1e-9 && this.factor(e, o) !== Infinity;
+    const open = e => Math.abs(slope[e]) <= o.maxUp + 1e-9 && this.kind[e] < TRAIL && this.factor(e, o) !== Infinity;
     far[start] = 0;
     heap.push(0, 0, start);
     while (heap.n) {
@@ -910,7 +912,7 @@ function roads(id) {
 }
 
 /* ---------- step-by-step directions; the page puts them into words ---------- */
-const WALK = 0, CROSS = 1, ROAD = 2, LOTS = 3;
+const WALK = 0, CROSS = 1, ROAD = 2, LOTS = 3, ROUGH = 4;
 function bearing(a, b) {                       // [lon, lat]
   const d = Math.atan2((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) / RAD;
   return d < 0 ? d + 360 : d;
@@ -920,9 +922,9 @@ async function stepsOf(r, squares, ids) {
   if (n < 2) return [];
   for (let i = 0; i < n - 1; i++) {
     const a = r.line[i], b = r.line[i + 1], length = r.at[i + 1] - r.at[i], k = r.kinds[i], last = pieces[pieces.length - 1];
-    const cat = k === 1 ? CROSS : k === 4 || k === 8 || k === 9 ? ROAD : k === 5 ? LOTS : k === 6 ? (last ? last.cat : WALK) : WALK;
+    const cat = k === 1 ? CROSS : k === 4 || k === 8 || k === 9 ? ROAD : k === 5 ? LOTS : k === 6 ? (last ? last.cat : WALK) : k >= TRAIL ? ROUGH : WALK;
     let name = last ? last.name : null;
-    if (cat === LOTS) name = null;             // a parking aisle is one step, whatever street is near
+    if (cat === LOTS || cat === ROUGH) name = null;      // a parking aisle or a trail is one step, whatever street is near
     else if (length >= 3 && k !== 6) {
       const la = (a[1] + b[1]) / 2, lo = (a[0] + b[0]) / 2, across = cat === CROSS;
       let best = null;

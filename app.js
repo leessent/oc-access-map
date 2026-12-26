@@ -302,6 +302,9 @@ function summary(r) {
   const stat = (v, k) => '<div><b>' + esc(v) + '</b><span>' + esc(L(k)) + '</span></div>', from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:12.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
   let h = '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(distance(r.climb, true), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
   if (curbs) h += line(curbs, r.curbs.raised > 0);
+  for (const e of r.ends || []) if (e.meters > 100) h += line(LF(e.start ? 'No path is mapped for the first %@ from %@.' : 'No path is mapped for the last %@ to %@.', distance(e.meters), e.name), true);
+  if (r.trail >= 3) h += line(LF('%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.', distance(r.trail)), true);
+  if (r.golf >= 3) h += line(LF('%@ of this route is on a golf cart path. It may not be open to the public.', distance(r.golf)), true);
   if (r.steepSpots === 1) h += line(LF(r.steepestSpotUp ? 'Passes a short steep spot over your limit (%@ uphill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.' : 'Passes a short steep spot over your limit (%@ downhill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.', percent(r.steepestSpot)), true);
   else if (r.steepSpots) h += line(LF('Passes %ld short steep spots over your limit (up to %@ across about 10 ft). They may be curb ramps or driveway dips. Check them in person.', r.steepSpots, percent(r.steepestSpot)), true);
   if (r.unmarked) h += line(r.unmarked === 1 ? L('Crosses once where OpenStreetMap has no crossing mapped. It was added where the sidewalks meet at an intersection, so check that you can cross there.') : LF('Crosses %ld times where OpenStreetMap has no crossing mapped. These were added where the sidewalks meet at an intersection, so check that you can cross there.', r.unmarked), true);
@@ -313,6 +316,11 @@ const PROBLEM = {
   far: 'These places are too far apart for one route. Try a trip of about 10 miles or less.', startNoPath: 'There is no mapped path within 400 m of the start.', endNoPath: 'There is no mapped path within 400 m of the destination.', same: 'The start and destination are the same spot.', none: 'No path connects these places on this map.'
 };
 let asked = 0;
+/** From the start and the destination to the mapped path nearest to them, when that is more than 25 m away: [{name, line, meters}, ...]. */
+function offMap(r, from, to) {
+  const spots = [r.line, ...r.gaps].flatMap(l => l.length ? [l[0], l[l.length - 1]] : []).map(([lon, lat]) => ({ lat, lon }));
+  return [from, to].map((p, i) => { const near = spots.reduce((a, b) => metersApart(p, b) < metersApart(p, a) ? b : a); return { name: p.name, start: i === 0, meters: metersApart(p, near), line: [[p.lon, p.lat], [near.lon, near.lat]] }; }).filter(e => e.meters > 25);
+}
 async function find(o) {
   const R = S.route; if (!R) return;
   const n = ++asked;
@@ -329,6 +337,7 @@ async function find(o) {
   const r = got_.route || null;
   R.busy = false; R.r = r;
   if (r) {
+    r.ends = offMap(r, R.from, R.to);
     r.words = stepWords(r, R.to.name); R.editing = R.editing && !!(o && o.stay);          // folded again, unless a slider is being moved
     const worst = percent(Math.max(r.up, r.down));
     R.status = r.kind === 'within' ? L('Every stretch stays within your limits.') : r.kind === 'nearby' ? L('No route stays within your limits right at these spots. This one starts or ends a short way off; the dashed part is steeper.')
@@ -357,16 +366,16 @@ const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest'
 function stepWords(r, to) {
   return r.steps.map((s, id) => {
     if (s.arrive) return { id, icon: 'flag', text: LF('Arrive at %@', to), detail: '', at: s.at, warn: false };
-    const [turn, arrow] = TURN[s.turn], head = LF('Head %@', L(COMPASS[s.head])), along = s.name ? LF(' along %@', s.name) : '', way = L(s.kind === 2 ? 'the path' : s.kind === 3 ? 'the walking and bike path' : 'the sidewalk');
+    const [turn, arrow] = TURN[s.turn], head = LF('Head %@', L(COMPASS[s.head])), along = s.name ? LF(' along %@', s.name) : '', way = L(s.kind === 2 ? 'the path' : s.kind === 3 ? 'the walking and bike path' : s.kind === 10 ? 'the unpaved path' : s.kind === 11 ? 'the golf cart path' : 'the sidewalk');
     let text, ic = s.first ? 'chair' : arrow;
     if (s.cat === 1) { text = s.name ? LF('Cross %@', s.name) : L('Cross the street'); ic = 'cross'; }
-    else if (s.cat === 0) text = s.first ? LF('%@ on %@%@', head, way, along) : s.turn ? LF('%@ onto %@%@', L(turn), way, along) : LF('Continue on %@%@', way, along);
+    else if (s.cat === 0 || s.cat === 4) text = s.first ? LF('%@ on %@%@', head, way, along) : s.turn ? LF('%@ onto %@%@', L(turn), way, along) : LF('Continue on %@%@', way, along);
     else if (s.cat === 2) text = LF('%@ along %@ (no sidewalk mapped)', s.first ? head : L(turn), s.name || L('the street'));
     else text = LF('%@ through the driveway or parking aisle', s.first ? head : L(turn));
     const worst = Math.max(s.up, s.down); let detail = distance(s.meters), raised = false;
     if (worst >= .02) detail += ' · ' + LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
     if (s.cat === 1) { raised = s.curb === 4; detail += ' · ' + L(raised ? 'raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'curb ramp recorded' : s.curb === 6 ? 'curb ramp likely, not confirmed' : 'curb not recorded'); }
-    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised };
+    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || s.cat === 4 };
   });
 }
 const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);
@@ -396,6 +405,10 @@ function graph() {
     from = j + 1;
   }
   for (const b of steepOnes) { g.fillStyle = b[4]; g.fillRect(b[0], b[1], b[2], b[3]); }
+  for (let j = 1, from = 0; j <= n; j++) {              // unpaved stretches are brown in the strip, as on the map
+    const rough = j < n && r.kinds[j - 1] >= 10;
+    if (rough && !from) from = j; else if (!rough && from) { g.fillStyle = RAMP.ROUGH; g.fillRect(X(from - 1), H - strip, Math.max(3, X(j - 1) - X(from - 1)), strip); from = 0; }
+  }
   const say = $('g-say');
   if (R.scrub !== null) {
     const i = R.scrub, x = X(i); g.strokeStyle = '#203f8c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.beginPath(); g.arc(x, Y(r.height[i]), 5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.stroke();
@@ -477,7 +490,7 @@ async function openReach(start) {
 }
 
 /* ---------- the cards ---------- */
-const PIECES = ['Sidewalk', 'Crossing', 'Path', 'Shared walking and bike path', 'Street, sidewalk not mapped', 'Driveway, parking aisle or complex road', 'Short connection', 'kind.steps', 'Street with no sidewalk', 'Street beside a mapped sidewalk'];
+const PIECES = ['Sidewalk', 'Crossing', 'Path', 'Shared walking and bike path', 'Street, sidewalk not mapped', 'Driveway, parking aisle or complex road', 'Short connection', 'kind.steps', 'Street with no sidewalk', 'Street beside a mapped sidewalk', 'Unpaved path or trail', 'Golf cart path'];
 const CLASS = [['Level', 'under 2%', 'within the ADA limit for a level landing'], ['Gentle', '2 to 5%', 'easy for a few steps, tiring over a long stretch'], ['Moderate', '5 to 8.3%', 'counts as a ramp under ADA'], ['Steep', '8.3 to 12.5%', 'steeper than the 1:12 ramp limit'], ['Very steep', 'over 12.5%', 'hard for most wheelchair users']];
 const SOURCE = ['2023 lidar points', '2018 lidar points', 'the 2023 1 m elevation model', 'the 2018 1 m elevation model'];
 const TOWARD = ['east', 'northeast', 'north', 'northwest', 'west', 'southwest', 'south', 'southeast'];
@@ -495,9 +508,9 @@ VIEWS.card = p => {
   p.className = 'card';
   let h = '<div class="info">';
   if (c.what === 'piece') {
-    const s = Math.abs(c.slope), k = s < .02 ? 0 : s < .05 ? 1 : s < .0833 ? 2 : s < .125 ? 3 : 4, color = c.kind === 7 ? RAMP.STEPS : new RAMP.Ramp(S.up / 100).color(c.slope), pct = (s * 100 < 10 ? (s * 100).toFixed(1) : (s * 100).toFixed(0)) + '%', feet = Math.round(c.meters * 3.28084), range = L(CLASS[k][1]) + ': ' + L(CLASS[k][2]);
+    const s = Math.abs(c.slope), k = s < .02 ? 0 : s < .05 ? 1 : s < .0833 ? 2 : s < .125 ? 3 : 4, rough = c.kind >= 10, color = c.kind === 7 ? RAMP.STEPS : new RAMP.Ramp(S.up / 100).color(c.slope), pct = (s * 100 < 10 ? (s * 100).toFixed(1) : (s * 100).toFixed(0)) + '%', feet = Math.round(c.meters * 3.28084), range = L(CLASS[k][1]) + ': ' + L(CLASS[k][2]);
     h += '<div class="row"><span class="pct">' + pct + '</span><span class="badge" style="background:' + color + ';color:' + (k === 0 || k >= 3 || s > S.up / 100 ? '#fff' : '#000') + '">' + esc(L(CLASS[k][0])) + '</span><span class="grow"></span>' + closer + '</div>' +
-      (s > S.up / 100 + 1e-9 && c.kind !== 7 ? '<p class="over">' + esc(LF('Over your limit of %@', limit(S.up))) + '</p>' : '') + '<p>' + esc(L(PIECES[c.kind] || 'Path') + (c.toward === null ? '' : LF(', uphill toward the %@', L(TOWARD[c.toward])))) + '</p><p class="small quiet">' + esc(range.charAt(0).toUpperCase() + range.slice(1)) + '</p>' +
+      (s > S.up / 100 + 1e-9 && c.kind !== 7 ? '<p class="over">' + esc(LF('Over your limit of %@', limit(S.up))) + '</p>' : '') + '<p>' + esc(L(PIECES[c.kind] || 'Path') + (c.toward === null ? '' : LF(', uphill toward the %@', L(TOWARD[c.toward])))) + '</p>' + (rough ? '<p class="small" style="font-weight:600">' + esc(L('Routes keep off it unless there is no other way.')) + '</p>' : '') + '<p class="small quiet">' + esc(range.charAt(0).toUpperCase() + range.slice(1)) + '</p>' +
       '<p class="small quiet">' + esc(LF('%ld ft long. Slope from %@.', feet, SOURCE[c.source] ? L(SOURCE[c.source]) : 'lidar')) + '</p><p class="tiny quiet">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>' +
       report(c, 'The map says: ' + (s * 100).toFixed(1) + '%, ' + PIECES[c.kind] + ', ' + feet + ' ft long, slope from ' + (SOURCE[c.source] || 'lidar') + '.');
   } else if (c.what === 'crossing') {
@@ -673,7 +686,7 @@ function about() {
   const p = t => '<p>' + esc(L(t)) + '</p>', part = (h, ...ps) => '<section><h3>' + esc(L(h)) + '</h3>' + ps.join('') + '</section>', fold = (h, ...ps) => '<details><summary>' + esc(L(h)) + '</summary><div class="in">' + ps.join('') + '</div></details>';
   sheet(L('About'), '<div class="body about"><section><p class="lead">' + esc(L('Made to help wheelchair users get around independently.')) + '</p>' + p('See how steep each sidewalk, path and crossing is before you go, and find routes that stay within your own limits, in 34 Orange County cities.') + '</section>' +
     '<section class="langs"><h3>' + icon('globe') + 'Language</h3><div>' + LANGS.map(([id, n]) => '<button data-do="lang" data-v="' + id + '" lang="' + id + '" aria-pressed="' + (LANG === id) + '">' + n + '</button>').join('') + '</div></section>' +
-    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.')) +
+    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('Thin brown dashes are unpaved paths, trails and golf cart paths. Routes keep off them unless there is no other way.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.')) +
     part('Before you go', p('Slopes are estimates, not yet checked on the ground. The map can\'t see curb ramps, cross slope, broken pavement, construction or obstacles, and assumes a sidewalk where none is mapped.')) +
     part('Report a problem', p('Found a wrong slope, a missing curb ramp or a blocked sidewalk? Tap that line on the map and choose Report a problem here, or press and hold the spot. The email fills in where it is.'), '<p><a href="mailto:' + MAIL + '?subject=OC%20Access%20Map%20feedback"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + esc(L('Email us')) + '</a></p>') +
     '<section>' + fold('How slopes are measured', p('Each short piece of sidewalk gets its slope from the ground points of USGS lidar surveys flown in 2018 and 2023, fitted along the line. About 98% of pieces use lidar points; the rest use USGS 1 m elevation models.'), p('Under the ADA, a slope under 2% is level and 8.3% (1:12) is the steepest a ramp may be.'), p('How repeatable they are: in a test on 12 square km of central Orange County, slopes measured separately from two passes of the plane differed by 0.2 percentage points for a typical sidewalk piece, and by less than 1 point for 95% of them. They have not been checked against measurements on the ground yet.'), p('Where a path passes under or over a bridge, the elevation data can catch the wrong level and show a wall that is not there. In those places the slope comes from the ground on both sides instead.')) +
