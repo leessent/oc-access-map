@@ -1062,7 +1062,7 @@ async function reach({ lat, lon, miles, limit, avoidStreets }) {
 const OPTIONAL = new Set(['the', 'a', 'an', 'of', 'at', 'in', 'on', 'oc', 'ca', 'mall', 'plaza', 'center', 'centre', 'shopping', 'store', 'shop', 'hospital', 'dealer', 'dealership', 'company', 'inc', 'co']);
 const SAME = { saint: 'st', mount: 'mt' }, STREET_KIND = 250, VILLAGE_KIND = 251;
 function searchKey(s) {
-  const out = s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const out = s.normalize('NFD').replace(/[\p{M}'’‘ʼ`]+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   return /saint|mount/.test(out) ? out.split(' ').map(w => SAME[w] || w).join(' ') : out;
 }
 /* the other way to write a word: "jeffrey rd" finds Jeffrey Road, "4th st" also Fourth Street */
@@ -1076,7 +1076,7 @@ const OTHER = {
   first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th',
 };
 const WAY = { n: 'north', s: 'south', e: 'east', w: 'west' }, DIRECTION = new Set([...Object.keys(WAY), ...Object.values(WAY)]);
-const NUMBER = /^\p{N}/u, starts = (key, t) => key.startsWith(t) || key.includes(' ' + t);
+const NUMBER = /^\p{N}/u, starts = (key, t) => key.startsWith(t) || key.includes(' ' + t), has = (key, words) => (' ' + key + ' ').includes(' ' + words + ' ');
 /** Many names as one row of text, each after a space and before a line end, so a single pass finds a word in all of them. */
 class NameRow {
   constructor(keys) {
@@ -1252,10 +1252,11 @@ class Places {
     for (const i of matches(words, 'names')) {
       const k = this.keys[i], la = this.la[i] / 1e5, lo = this.lo[i] / 1e5, kind = this.kinds[i];
       if (turned(k) || !inCity(la, lo)) continue;
-      const rank = (k === q || k === long ? 0 : k.startsWith(q) || k.startsWith(long) ? 10 : 20) + (kind === VILLAGE_KIND ? 0 : kind === STREET_KIND ? 4 : ['school', 'park', 'center'].includes(this.types[kind]) ? 1 : 2);
-      found.push({ rank, i, m: away(la, lo) });
+      // first by how well the name fits, then by distance, with a small head start for neighborhoods, schools, parks and shopping centers and for shorter names (the school before the school's sports field)
+      const rank = k === q || k === long ? 0 : k.startsWith(q) || k.startsWith(long) || has(k, q) || has(k, long) ? 1 : 2, m = away(la, lo), late = kind === VILLAGE_KIND ? 0 : kind === STREET_KIND ? 4 : ['school', 'park', 'center'].includes(this.types[kind]) ? 1 : 2;
+      found.push({ rank, i, m, far: m + 400 * late + 40 * Math.max(0, k.length - q.length) });
     }
-    found.sort((a, b) => a.rank - b.rank || a.m - b.m || this.keys[a.i].length - this.keys[b.i].length || a.i - b.i);
+    found.sort((a, b) => a.rank - b.rank || a.far - b.far || a.i - b.i);
     const seen = new Map();                    // listed twice, as a point and as a building: shown once
     for (const f of found) {
       const i = f.i, la = this.la[i] / 1e5, lo = this.lo[i] / 1e5, name = this.names[i], twins = seen.get(name) || [];
