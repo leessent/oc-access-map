@@ -207,7 +207,7 @@ VIEWS.where = p => {
     $('w-end').value = w.text;
     if (!w.editing) ends.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button')) DO.editStart(); });
   }
-  if (!w.editing) { const b = $('w-from'), k = ends.querySelector('.end button'); k.dataset.do = w.startOnMap ? 'keepStart' : 'editStart'; k.textContent = L(w.startOnMap ? 'Cancel' : 'Change'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
+  if (!w.editing) { const b = $('w-from'), k = ends.querySelector('.end button'), own = w.startOnMap && !blocked; k.dataset.do = own ? 'keepStart' : 'editStart'; k.textContent = L(own ? 'Cancel' : 'Change'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
   $('w-clear').hidden = !w.text || w.editing;
   const tip = wide() ? (w.editing || w.startOnMap ? 'Or click the map to set the start.' : 'Or click the map to set the destination.') : typing ? '' : w.startOnMap ? 'Tap the map to choose a start.' : 'Or tap the map to set the destination.';
   $('w-note').className = w.message ? 'small quiet' : w.startOnMap ? 'tip now' : 'tip'; $('w-note').innerHTML = w.message ? esc(w.message) : tip ? icon('tap') + '<span>' + esc(L(tip)) + '</span>' : ''; $('w-note').hidden = !w.message && !tip;
@@ -245,7 +245,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('focusin', e => {
   const w = S.where; if (e.target.id !== 'w-end' || !w) return;
-  if (w.editing || w.startOnMap) DO.keepStart();
+  if (w.editing || w.startOnMap && !blocked) DO.keepStart();
   if (!w.typing) { w.typing = true; if (!wide()) draw(); }
 });
 
@@ -690,10 +690,10 @@ const DO = {
     if (!again) { [S.up, S.down] = limitsOf(v); limitsChanged(); draw(); }
     if (v === 'custom' && view() === 'home') sheet(L('My limits'), '<div class="body stack"><p class="quiet" style="font-size:15px">' + esc(L('The steepest slope you want to take. The map\'s colors and your routes follow it.')) + '</p>' + sliders() + '<p class="small quiet">' + esc(L('8.3% (1:12) is the steepest a ramp may be under the ADA.')) + '</p></div>');
   },
-  where() { S.where = { start: null, editing: false, startOnMap: false, typing: false, text: '', startText: '', hits: [], message: '' }; const seen = fix && M && M.visible(fix.lon, fix.lat); draw(); if (seen && !M.visible(fix.lon, fix.lat)) M.go(fix.lon, fix.lat, { duration: 400 }); if (wide()) $('w-end').focus(); finder.ask('places').catch(() => {}); },
+  where() { S.where = { start: null, editing: false, startOnMap: blocked, typing: false, text: '', startText: '', hits: [], message: '' }; const seen = fix && M && M.visible(fix.lon, fix.lat); draw(); if (seen && !M.visible(fix.lon, fix.lat)) M.go(fix.lon, fix.lat, { duration: 400 }); if (wide()) $('w-end').focus(); finder.ask('places').catch(() => {}); },
   closeWhere() { if (!wide() && typingWhere()) { S.where.editing = false; DO.lower(); return; } S.where = null; M.showEnds(); draw(); },
   editStart() { Object.assign(S.where, { editing: true, startOnMap: false, startText: '', hits: [], message: '' }); draw(); $('w-start').focus(); },
-  keepStart() { const w = S.where; w.editing = w.startOnMap = false; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
+  keepStart() { const w = S.where; w.editing = false; w.startOnMap = blocked && !w.start; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
   clearEnd() { S.where.text = ''; S.where.hits = []; $('w-end').value = ''; draw(); $('w-end').focus(); },
   async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; M.showEnds(); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower(); } catch (e) { w.message = String(e); draw(); } },
   pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }); },
@@ -703,7 +703,7 @@ const DO = {
   setKept(k, p) { S.saved = S.saved.filter(q => q.icon !== k); S.saved.push({ name: L(k === 'house' ? 'Home' : 'Work'), la: p.lat, lo: p.lon, icon: k }); storeSaved(); },
   startOnMap() { const w = S.where; Object.assign(w, { editing: false, startText: '', startOnMap: true }); DO.lower(); },
   /** Back to the low panel, with the map above it. */
-  lower() { const w = S.where; Object.assign(w, { typing: false, text: '', hits: [], message: '' }); looking++; if (document.activeElement) document.activeElement.blur(); $('w-end').value = ''; draw(); },
+  lower() { const w = S.where; Object.assign(w, { typing: false, text: '', hits: [], message: '' }); if (blocked && !w.start) w.startOnMap = true; looking++; if (document.activeElement) document.activeElement.blur(); $('w-end').value = ''; draw(); },
   reach() { openReach(S.where && S.where.start); },
   example() { S.where = null; S.route = newRoute({ from: { name: 'Woodbury Community Park', lat: 33.69749, lon: -117.75165 }, to: { name: 'Crean Lutheran High School', lat: 33.70393, lon: -117.73054 } }); find(); },
   goSaved(v) { S.card = null; plan(null, place(S.saved[+v])); },
