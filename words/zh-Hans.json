@@ -140,6 +140,8 @@
 "On this map":"在本地图上",
 "Open the full map":"打开完整地图",
 "OpenStreetMap has no curb information here yet. Check before you cross.":"OpenStreetMap 尚无此处的路缘信息。过街前请确认。",
+"Or click the map to set the destination.":"也可以点击地图选择目的地。",
+"Or click the map to set the start.":"也可以点击地图选择起点。",
 "Other":"其他",
 "Over your limit of %@":"超过您的上限 %@",
 "Over your limit, up to %@ downhill for %@":"下坡超出您的上限，最大 %@，长 %@",

@@ -209,7 +209,8 @@ VIEWS.where = p => {
   }
   if (!w.editing) { const b = $('w-from'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
   $('w-clear').hidden = !w.text || w.editing;
-  $('w-note').textContent = w.message || ''; $('w-note').hidden = !w.message;
+  const hint = w.message || (wide() ? L(w.editing ? 'Or click the map to set the start.' : 'Or click the map to set the destination.') : '');
+  $('w-note').textContent = hint; $('w-note').hidden = !hint;
   const more = $('w-more');
   if (!typing) {
     const h = savedAs('house'), k = savedAs('work');
@@ -217,7 +218,7 @@ VIEWS.where = p => {
       '<button class="reach" data-do="reach" style="margin-top:6px">' + icon('map') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button><button class="link" data-do="example" style="justify-content:center">' + esc(L('Try an example route')) + '</button>';
   } else {
     const q = (w.editing ? w.startText : w.text).trim().toLowerCase(), kept = S.saved.filter(s => !q || s.name.toLowerCase().includes(q));
-    more.innerHTML = '<div class="list" id="w-list">' + (w.editing ? item('startHere', '', solid('here'), L('My location')) : '') + (kept.length ? '<h3>' + esc(L('Saved')) + '</h3>' + kept.map(s => item('pickSaved', S.saved.indexOf(s), savedIcon(s), s.name)).join('') : '') +
+    more.innerHTML = '<div class="list" id="w-list">' + (w.editing ? item('startHere', '', solid('here'), L('My location')) + item('startOnMap', '', icon('tap'), L('Choose on the map')) : '') + (kept.length ? '<h3>' + esc(L('Saved')) + '</h3>' + kept.map(s => item('pickSaved', S.saved.indexOf(s), savedIcon(s), s.name)).join('') : '') +
       (w.hits && w.hits.length ? '<h3>' + esc(L('On this map')) + '</h3>' + w.hits.map((h, i) => item('pickHit', i, '', h.title, describe(h))).join('') : q && w.hits ? '<p class="note">' + esc(L('Nothing found on this map. Try an address, a street or the name of a place.')) + '</p>' : q ? '<p class="note row"><span class="spin"></span>' + esc(L('Looking around...')) + '</p>' : '') + '</div>';
   }
 };
@@ -498,6 +499,7 @@ async function tapped(e) {
   $('menu').hidden = true;
   if (S.nav) return;
   const R = S.route;
+  if (S.where && !S.card) { DO.took(await spot(e)); return; }                  // Where to? is open beside the map
   if (R && (R.pick || !R.from && !R.locating || !R.to)) { setEnd(R.pick || (R.from ? 'to' : 'from'), await spot(e)); return; }
   if (!e.any) { if (S.card) DO.closeCard(); return; }
   const hit = await drawer.ask('tap', { lat: e.lat, lon: e.lon, unit: e.unit, close: e.close, limit: S.up / 100 });
@@ -509,11 +511,17 @@ async function tapped(e) {
 /** A spot chosen on the map, named after the nearest mapped address when one is close. */
 async function spot(p) { const a = await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => ''); return { name: a ? LF('Near %@', a) : L('Point on the map'), lat: p.lat, lon: p.lon }; }
 function setEnd(k, p) {
+  const w = S.route && S.route.asked;
+  if (w) { S.route.asked = null; if (S.route.pick === 'from' && k === 'from') { w.start = p; backToWhere(w); return; } }      // Where to? asked for the start; now the destination
   if (!S.route) S.route = newRoute();
   const R = S.route; R.pick = null; S.where = null; S.card = null; M.showMark(null); if (S.reach) { S.reach = null; M.showReach(null); M.showPerson(null); }
   R[k] = p;
   if (k === 'to' && !R.from) startFromHere(); else find();
 }
+
+/** Where to? hands over to the map for one tap; a start or a Cancel goes back to it. */
+function fromMap(k) { const w = S.where; S.where = null; S.route = newRoute({ from: w.start, pick: k, asked: w }); find(); if (M.map.getZoom() < 13) toast(L('Zoom in to find the spot.')); }
+function backToWhere(w) { asked++; S.route = null; M.showEnds(w.start, null); Object.assign(w, { editing: false, startText: '', hits: [], message: '' }); S.where = w; draw(); if (w.text) look(w.text, w.start); if (wide()) $('w-end').focus(); }
 
 /* press and hold, or a right click */
 let held = null;
@@ -681,17 +689,17 @@ const DO = {
     if (v === 'custom' && view() === 'home') sheet(L('My limits'), '<div class="body stack"><p class="quiet" style="font-size:15px">' + esc(L('The steepest slope you want to take. The map\'s colors and your routes follow it.')) + '</p>' + sliders() + '<p class="small quiet">' + esc(L('8.3% (1:12) is the steepest a ramp may be under the ADA.')) + '</p></div>');
   },
   where() { S.where = { start: null, editing: false, text: '', startText: '', hits: [], message: '' }; draw(); $('w-end').focus(); finder.ask('places').catch(() => {}); },
-  closeWhere() { S.where = null; draw(); },
+  closeWhere() { S.where = null; M.showEnds(); draw(); },
   editStart() { Object.assign(S.where, { editing: true, startText: '', hits: [], message: '' }); draw(); $('w-start').focus(); },
   keepStart() { const w = S.where; w.editing = false; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
   clearEnd() { S.where.text = ''; S.where.hits = []; $('w-end').value = ''; draw(); $('w-end').focus(); },
-  async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; DO.keepStart(); $('w-end').focus(); } catch (e) { w.message = String(e); draw(); } },
+  async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; M.showEnds(); DO.keepStart(); $('w-end').focus(); } catch (e) { w.message = String(e); draw(); } },
   pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }); },
   pickSaved(v) { DO.took(place(S.saved[+v])); },
-  took(p) { const w = S.where; if (w.editing) { w.start = p; DO.keepStart(); $('w-end').focus(); } else plan(w.start, p); },
+  took(p) { const w = S.where; if (w.editing) { w.start = p; M.showEnds(p, null); DO.keepStart(); $('w-end').focus(); } else plan(w.start, p); },
   chip(k) { const s = savedAs(k); if (s) plan(S.where.start, place(s)); else choose(k, k === 'house' ? 'Home' : 'Work', p => { const start = S.where && S.where.start; DO.setKept(k, p); plan(start || null, { ...p, name: L(k === 'house' ? 'Home' : 'Work') }); }); },
   setKept(k, p) { S.saved = S.saved.filter(q => q.icon !== k); S.saved.push({ name: L(k === 'house' ? 'Home' : 'Work'), la: p.lat, lo: p.lon, icon: k }); storeSaved(); },
-  pickOnMap() { const start = S.where.start; S.where = null; S.route = newRoute({ from: start, pick: 'to' }); find(); if (M.map.getZoom() < 13) toast(L('Zoom in to find the spot.')); },
+  pickOnMap() { fromMap('to'); }, startOnMap() { fromMap('from'); },
   reach() { openReach(S.where && S.where.start); },
   example() { S.where = null; S.route = newRoute({ from: { name: 'Woodbury Community Park', lat: 33.69749, lon: -117.75165 }, to: { name: 'Crean Lutheran High School', lat: 33.70393, lon: -117.73054 } }); find(); },
   goSaved(v) { S.card = null; plan(null, place(S.saved[+v])); },
@@ -700,7 +708,7 @@ const DO = {
   editRoute() { S.route.editing = true; draw(); }, fold() { S.route.editing = false; draw(); M.fitRoute(); },
   pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { S.route[k] = p; find(); }, { onMap: true }); },
   swap() { const R = S.route; [R.from, R.to] = [R.to, R.from]; find(); },
-  cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } find(); },
+  cancelPick() { const R = S.route; if (R.asked) { backToWhere(R.asked); return; } R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } find(); },
   saveTo() { const t = S.route.to; savePlace(t, t.name); },
   steps() { const w = S.route.r.words; sheet(L('Steps'), '<div class="list">' + w.map(s => item('step', s.id, stepIcon(s.icon), s.text, s.detail, s.warn ? 'warn' : '')).join('') + '<p class="note">' + esc(L('Tap a step to see where it starts on the map. Street names come from the nearest named street, so check signs as you go.')) + '</p></div>'); },
   step(v) { const s = S.route.r.words[+v]; $('sheet').close(); scrub(s.at); const [x, y] = S.route.r.line[s.at]; M.go(x, y, { zoom: Math.max(16, M.map.getZoom()) }); },

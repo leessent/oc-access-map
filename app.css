@@ -27,7 +27,7 @@ svg { display: block; flex: none; }
 .maplibregl-canvas-container { width: 100%; height: 100%; -webkit-user-select: none; user-select: none; }
 .maplibregl-canvas-container.maplibregl-interactive { cursor: grab; touch-action: none; }
 .maplibregl-canvas-container.maplibregl-interactive:active { cursor: grabbing; }
-.picking .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+.picking .maplibregl-canvas-container.maplibregl-interactive, .in-where .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
 .maplibregl-boxzoom { background: rgba(255, 255, 255, .4); border: 2px dotted var(--navy); height: 0; left: 0; position: absolute; top: 0; width: 0; }
 
 /* ---------- what floats over it ---------- */

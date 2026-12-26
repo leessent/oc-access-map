@@ -140,6 +140,8 @@
 "On this map":"이 지도에서",
 "Open the full map":"전체 지도 열기",
 "OpenStreetMap has no curb information here yet. Check before you cross.":"OpenStreetMap에 아직 이곳의 연석 정보가 없습니다. 건너기 전에 확인하세요.",
+"Or click the map to set the destination.":"지도를 클릭해 도착지를 정할 수도 있습니다.",
+"Or click the map to set the start.":"지도를 클릭해 출발지를 정할 수도 있습니다.",
 "Other":"기타",
 "Over your limit of %@":"내 한도 %@ 초과",
 "Over your limit, up to %@ downhill for %@":"한도를 넘는 내리막, 최대 %@, 길이 %@",
