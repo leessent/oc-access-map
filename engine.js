@@ -656,7 +656,7 @@ class Graph {
   line(nodes) { return nodes.map(n => [this.ilo[n] / 1e6, this.ila[n] / 1e6]); }
 
   result(p, kind, o) {
-    const n = p.nodes.length, r = {
+    const { up: myUp, down: myDown } = o.own || { up: o.maxUp, down: o.maxDown }, n = p.nodes.length, r = {
       kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0,
       meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1)
     };
@@ -665,13 +665,13 @@ class Graph {
       const e = p.edges[k], dir = p.dirs[k], kd = this.kind[e], len = this.length[e], s = this.slope[e] * dir, along = this.spot[e] * dir;
       if (kd === CROSSING && before !== CROSSING) r.crossings++;
       before = r.kinds[k] = kd;
-      if (Math.abs(along) > (along > 0 ? o.maxUp : o.maxDown)) { r.steepSpots++; if (Math.abs(along) > r.steepestSpot) { r.steepestSpot = Math.abs(along); r.steepestSpotUp = along > 0; } }
+      if (Math.abs(along) > (along > 0 ? myUp : myDown)) { r.steepSpots++; if (Math.abs(along) > r.steepestSpot) { r.steepestSpot = Math.abs(along); r.steepestSpotUp = along > 0; } }
       r.meters += len;
       if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len;
       if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] <= 1) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
       r.up = Math.max(r.up, s); r.down = Math.max(r.down, -s);
       if (s > 0) r.climb += s * len;
-      if (s > o.maxUp + 1e-9 || -s > o.maxDown + 1e-9) { r.steepMeters += len; r.steepest = Math.max(r.steepest, Math.abs(s)); }
+      if (s > myUp + 1e-9 || -s > myDown + 1e-9) { r.steepMeters += len; r.steepest = Math.max(r.steepest, Math.abs(s)); }
       r.at[k + 1] = r.meters; r.height[k + 1] = this.height[p.nodes[k + 1]]; r.slope[k + 1] = s;
     }
     return r;
@@ -717,6 +717,7 @@ class Graph {
     this.search([[from, 0]], to, o);
     let p = this.path(to);
     if (p) return this.cost[to] <= this.wayRound(from, to) ? this.result(p, 'within', o) : { more: this.cost[to] };
+    if (o.only) return null;
     if (!this.stays()) { this.search([[to, 0]], -1, o, true); if (!this.stays()) return { more: Infinity }; }
     const r = this.nearby(from, to, o);
     if (r) return r;
@@ -799,8 +800,9 @@ function grades(r) {
   close();
   return out;
 }
-/** {route} or {problem}. */
-async function route({ from, to, up, down, avoidStreets }) {
+/** {route} or {problem}. `extra`: percent the limits are raised by on this trip; the person's own ones still say what is over.
+    `atMost`: only a route within the limits will do, and only one of so many meters. */
+async function route({ from, to, up, down, avoidStreets, extra = 0, atMost }) {
   await ready;
   if (!covers(from.lat, from.lon)) return { problem: 'startOutside' };
   if (!covers(to.lat, to.lon)) return { problem: 'endOutside' };
@@ -808,8 +810,8 @@ async function route({ from, to, up, down, avoidStreets }) {
   if (!ids.length) return { problem: 'outside' };
   if (ids.length > 16) return { problem: 'far' };
   // first the squares close to the two places; more of them only if a better way might lead through there
-  const ends = both(around(from, 450), around(to, 450)), o = { maxUp: up / 100, maxDown: down / 100, avoidStreets };
-  let g, r, box = both(ends, roomFor(from, to, 1.5 * distance(from.lat, from.lon, to.lat, to.lon) + 600));
+  const ends = both(around(from, 450), around(to, 450)), o = { maxUp: raised(up, extra) / 100, maxDown: raised(down, extra) / 100, avoidStreets, only: !!atMost, own: { up: up / 100, down: down / 100 } };
+  let g, r, box = both(ends, roomFor(from, to, atMost ? atMost + 900 : 1.5 * distance(from.lat, from.lon, to.lat, to.lon) + 600));
   for (let turn = 1; ; turn++) {
     g = await graphOf(box, ids);
     const s = g.snap(from.lat, from.lon), t = g.snap(to.lat, to.lon);
@@ -822,11 +824,28 @@ async function route({ from, to, up, down, avoidStreets }) {
     const [x0, y0, x1, y1] = g.box;
     box = turn > 2 ? null : r.more < Infinity ? both(ends, roomFor({ lat: g.lat(s), lon: g.lon(s) }, { lat: g.lat(t), lon: g.lon(t) }, r.more + 5)) : turn < 2 ? [x0 - SIDE / 2, y0 - SIDE / 2, x1 + SIDE / 2, y1 + SIDE / 2] : null;
   }
+  if (extra && r.kind === 'within') r.kind = 'shorter';
   r.grades = grades(r);
   r.curbs = curbsOf(r, g.squares);
   const xs = r.line.map(p => px(p[0])), ys = r.line.map(p => py(p[1])), m = perMeterAt(from.lat) * 60, near = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m];
   r.steps = await stepsOf(r, g.squares, ids.filter(id => touches(GROUPS.find(a => a.id === id).box, near)));
   return { route: r };
+}
+
+let trips = 0;                                      // how many routes the page has asked for
+const TOP = 15, raised = (limit, extra) => Math.max(limit, Math.min(TOP, limit + extra));
+/** A much shorter way than one of `meters`, for a slope a little over the limits: they go up a percent at a time, by at most 4 and to at most 15%.
+    {route, extra} if it saves at least a third of the way and 400 m, else {}. */
+async function shorter({ from, to, up, down, avoidStreets, meters }) {
+  if (meters - distance(from.lat, from.lon, to.lat, to.lon) < 400) return {};
+  for (let extra = 1, mine = trips; extra <= 4; extra++) {
+    if (raised(up, extra) === raised(up, extra - 1) && raised(down, extra) === raised(down, extra - 1)) break;
+    await new Promise(go => setTimeout(go));      // let other questions in; a new trip makes this one pointless
+    if (trips !== mine) break;
+    const { route: r } = await route({ from, to, up, down, avoidStreets, extra, atMost: meters * 2 / 3 });
+    if (r && r.kind === 'shorter' && r.meters <= meters * 2 / 3 && meters - r.meters >= 400) return { route: r, extra };
+  }
+  return {};
 }
 
 /* ---------- the curbs of the crossings a route uses ---------- */
@@ -1342,7 +1361,7 @@ async function address({ lat, lon }) {
 }
 
 const CALLS = {
-  start, route, reach, tap, address,
+  start, route, shorter, reach, tap, address,
   tile: ({ z, x, y, limit }) => slopeTile(z, x, y, limit),
   far: ({ z, x, y }) => getPacked('s/' + z + '/' + x + '/' + y + '.bin'),
   base: ({ z, x, y }) => getPacked('t/' + z + '/' + x + '/' + y + '.bin'),
@@ -1355,6 +1374,7 @@ const CALLS = {
 };
 if (typeof self !== 'undefined' && typeof WorkerGlobalScope !== 'undefined') self.onmessage = async e => {
   const { id, call, args } = e.data;
+  if (call === 'route') trips++;
   try {
     const value = await CALLS[call](args || {});
     self.postMessage({ id, value }, value instanceof ArrayBuffer ? [value] : []);

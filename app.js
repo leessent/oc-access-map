@@ -258,7 +258,7 @@ document.addEventListener('focusin', e => {
 });
 
 /* ---------- the route ---------- */
-const newRoute = o => Object.assign({ from: null, to: null, busy: false, locating: false, status: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
+const newRoute = o => Object.assign({ from: null, to: null, extra: 0, other: null, busy: false, locating: false, status: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
 const endLine = (name, b) => '<div class="line"><span class="dot' + (b ? ' b' : '') + '"></span><span>' + esc(name) + '</span></div>';
 const minutes = m => Math.max(1, Math.round(m / 60));
 VIEWS.pick = p => {
@@ -285,7 +285,7 @@ VIEWS.route = p => {
     if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min at 2.2 mph', minutes(r.meters))) + '</span></p>';
     h += '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
-    h += graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
+    h += otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
   } else {
     h += '<p class="small quiet" role="status">' + esc(R.status) + '</p>';
     if (!R.from && !R.to) h += '<button class="link" data-do="example">' + esc(L('Try an example route')) + '</button>';
@@ -293,6 +293,16 @@ VIEWS.route = p => {
   p.innerHTML = h + '</div>';
   if (r && !R.busy) graph();
 };
+/** The other way there: a much shorter one that is a little over the limits, or back to the gentler one. */
+function otherWay(R) {
+  if (!R.other) return '';
+  const r = R.other.r, short = r.kind === 'shorter', text = short && r.steepMeters ? LF('%@ of it is over your limits, up to %@.', far(r.steepMeters), percent(r.steepest)) : short || r.kind === 'within' ? L('Every stretch stays within your limits.') : '';
+  return '<button class="reach way" data-do="otherWay"><span>' + esc(LF(short ? 'Shorter way: %@' : 'Gentler way: %@', distance(r.meters))) + (text ? '<small>' + esc(text) + '</small>' : '') + '</span><em>' + esc(L('Show')) + '</em></button>';
+}
+const far = m => distance(Math.max(m, 3.1));            // never "0 ft"
+const statusOf = r => r.kind === 'within' ? L('Every stretch stays within your limits.') : r.kind === 'nearby' ? L('No route stays within your limits right at these spots. This one starts or ends a short way off; the dashed part is steeper.')
+  : r.kind === 'shorter' ? (r.steepMeters ? LF('This way is shorter, but %@ of it is over your limits, up to %@.', far(r.steepMeters), percent(r.steepest)) : L('This way is shorter and steeper, but every stretch stays within your limits.'))
+  : LF('No route stays within your limits. This is the gentlest one: %@ of it is steeper, up to %@.', far(r.steepMeters), percent(r.steepest));
 const sliders = () => [['up', 'Uphill'], ['down', 'Downhill']].map(([k, name]) => '<label class="slide"><span>' + esc(L(name)) + '</span><input type="range" min="4" max="15" step=".5" data-limit="' + k + '" value="' + S[k] + '" style="--at:' + ((S[k] - 4) / 11 * 100) + '%"><output>' + S[k].toFixed(1) + '%</output></label>').join('');
 function curbText(c) {
   const parts = [[c.ramps, '%ld with curb ramps'], [c.raised, '%ld with a raised curb'], [c.rolled, '%ld with a rolled curb'], [c.likely, '%ld with ramps likely (walk signals)'], [c.unknown, '%ld not recorded']].filter(x => x[0]).map(x => LF(x[1], x[0]));
@@ -324,6 +334,7 @@ function offMap(r, from, to) {
 async function find(o) {
   const R = S.route; if (!R) return;
   const n = ++asked;
+  R.other = null; if (!(o && o.same)) R.extra = 0;                       // a new trip starts within the limits again
   M.showEnds(R.from, R.to);
   stopPlay(); R.scrub = null; R.only = false; M.showDot(null);
   if (!R.from || !R.to) {
@@ -331,20 +342,20 @@ async function find(o) {
     M.showRoute(null); draw(); return;
   }
   R.busy = true; R.status = L('Finding a route...'); draw();
+  const trip = { from: R.from, to: R.to, up: S.up, down: S.down, avoidStreets: S.avoid }, still = () => n === asked && S.route === R;
+  const dressed = r => { r.ends = offMap(r, trip.from, trip.to); r.words = stepWords(r, trip.to.name); return r; };
   let got_;
-  try { got_ = await finder.ask('route', { from: R.from, to: R.to, up: S.up, down: S.down, avoidStreets: S.avoid }); } catch (e) { got_ = { failed: true }; }
-  if (n !== asked || S.route !== R) return;
+  try { got_ = await finder.ask('route', { ...trip, extra: R.extra }); } catch (e) { got_ = { failed: true }; }
+  if (!still()) return;
   const r = got_.route || null;
   R.busy = false; R.r = r;
-  if (r) {
-    r.ends = offMap(r, R.from, R.to);
-    r.words = stepWords(r, R.to.name); R.editing = R.editing && !!(o && o.stay);          // folded again, unless a slider is being moved
-    R.status = r.kind === 'within' ? L('Every stretch stays within your limits.') : r.kind === 'nearby' ? L('No route stays within your limits right at these spots. This one starts or ends a short way off; the dashed part is steeper.')
-      : LF('No route stays within your limits. This is the gentlest one: %@ of it is steeper, up to %@.', distance(Math.max(r.steepMeters, 3.1)), percent(r.steepest));
-  } else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem] || PROBLEM.none);
+  if (r) { dressed(r); R.editing = R.editing && !!(o && o.stay); R.status = statusOf(r); }          // folded again, unless a slider is being moved
+  else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem] || PROBLEM.none);
   M.showRoute(r, S.up, S.down);
   draw();
   if (S.nav && r) nav.replace(r); else if (r) M.fitRoute(); else if (R.from && R.to) M.fit([Math.min(R.from.lon, R.to.lon), Math.min(R.from.lat, R.to.lat), Math.max(R.from.lon, R.to.lon), Math.max(R.from.lat, R.to.lat)], { more: 60, maxZoom: 15 });
+  if (!r || R.extra || S.nav) return;
+  try { const x = await finder.ask('shorter', { ...trip, meters: r.meters }); if (still() && x.route && R.r === r && !S.nav) { R.other = { r: dressed(x.route), extra: x.extra }; if (!R.playing) draw(); } } catch (e) { /* the route itself is there */ }
 }
 /** With a destination and no start yet, start from the person's spot when it is on the map. Otherwise the route panel asks for a start. */
 async function startFromHere() {
@@ -741,7 +752,13 @@ const DO = {
   startNav() { nav.start(); }, endNav() { nav.stop(); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
   voice() { S.nav.voice = !S.nav.voice; keep.set('iam-voice', S.nav.voice ? '1' : '0'); if (!S.nav.voice && window.speechSynthesis) speechSynthesis.cancel(); draw(); },
   north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; nav.look(true); },
-  async reroute() { try { const p = await here(); if (S.nav && S.route) { S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find(); } } catch (e) { toast(String(e)); } },
+  /** Between the gentler way and the shorter one. */
+  otherWay() {
+    const R = S.route, o = R && R.other; if (!o) return;
+    R.other = { r: R.r, extra: R.extra }; R.r = o.r; R.extra = o.extra; R.status = statusOf(R.r);
+    stopPlay(); R.scrub = null; R.only = false; M.showDot(null); M.showRoute(R.r, S.up, S.down); draw(); M.fitRoute();
+  },
+  async reroute() { try { const p = await here(); if (S.nav && S.route) { S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find({ same: true }); } } catch (e) { toast(String(e)); } },
   closeReach() { reached++; S.reach = null; M.showReach(null); M.showPerson(null); draw(); }, miles(v) { S.reach.miles = +v; reach(); },
   reachStart() { choose('here', 'Start', p => openReach(p)); },
   places(k) { const l = S.reach.places.filter(q => !k || q.kind === k), t = k ? REACH.find(x => x[0] === k)[1] : 'All places'; DO.list = l; sheet(L(t), '<div class="list">' + l.slice(0, 400).map((q, i) => item('reachGo', i, '', q.name, distance(q.meters) + ' · ' + L(KIND[q.kind] || 'Place'))).join('') + '</div>'); },
