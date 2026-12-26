@@ -152,6 +152,8 @@ class Grid {
 
 /* ---------- one square of the map: its nodes, the short pieces between them, and what goes with them ---------- */
 const GAP = 9, TRAIL = 10, GOLF = 11;          // kinds: a street beside a mapped sidewalk; an unpaved path or trail; a golf cart path
+/* what is known about the sidewalk of a street that has none drawn (kind 4): nothing, recorded in OpenStreetMap, likely by the 2011 laser survey, none seen in it */
+const SIDEWALK = { unknown: 0, recorded: 1, likely: 2, none: 3 }, THIN = 12;      // THIN: only for drawing, a street where no sidewalk was seen
 class Group {
   constructor(id, buffer) {
     const v = new DataView(buffer);
@@ -176,11 +178,12 @@ class Group {
     }
     const pa = this.pa = new Int32Array(np), pb = this.pb = new Int32Array(np), slope = this.slope = new Float32Array(np);
     const kind = this.kind = new Uint8Array(np), source = this.source = sources.slice(), priv = this.priv = new Uint8Array(np), main = this.main = new Uint8Array(np);
+    const walk = this.walk = new Uint8Array(np), style = this.style = new Uint8Array(np);
     for (let c = 0, di = 0, si = 0; c < nc; c++) {
       const w = table[2 * c], count = table[2 * c + 1], k = w & 255, flags = (w >> 8) & 255;
       for (let j = 0, node = 0, previous = 0; j < count; j++) {
         node += deltas[di + j];
-        if (j) { pa[si] = previous; pb[si] = node; slope[si] = slopes[si] / 1000; kind[si] = k; priv[si] = flags & 2 ? 1 : 0; main[si] = flags & 1; si++; }
+        if (j) { pa[si] = previous; pb[si] = node; slope[si] = slopes[si] / 1000; kind[si] = k; priv[si] = flags & 2 ? 1 : 0; main[si] = flags & 1; walk[si] = k === 4 ? (flags >> 2) & 3 : 0; style[si] = walk[si] === SIDEWALK.none ? THIN : k; si++; }
         previous = node;
       }
       di += count;
@@ -188,7 +191,7 @@ class Group {
     const x0 = px(west), y0 = py(north), w = px(east) - x0, h = py(south) - y0;
     this.box = [x0, y0, x0 + w, y0 + h];
     const perMeter = this.perMeter = perMeterAt((south + north) / 2), cell = perMeter * 150;
-    this.levels = [{ a: pa, b: pb, slope, kind, grid: new Grid(x0, y0, w, h, cell, pa, pb, nx, ny) }, null, null, null];
+    this.levels = [{ a: pa, b: pb, slope, kind: style, grid: new Grid(x0, y0, w, h, cell, pa, pb, nx, ny) }, null, null, null];
     this.join = i => joined([0, 9, 18, 36, 70, 140][i] * perMeter, this, x0, y0, w, h, cell);
     if (o < buffer.byteLength) this.lists(buffer, o, la0, lo0);
   }
@@ -225,15 +228,15 @@ function toSegment(x, y, x1, y1, x2, y2) {
   const qx = x1 + t * dx - x, qy = y1 + t * dy - y;
   return Math.sqrt(qx * qx + qy * qy);
 }
-/** Consecutive pieces of a chain joined until a span is at least `min` long. Steps, streets with no sidewalk and trails never join other kinds. */
+/** Consecutive pieces of a chain joined until a span is at least `min` long. Steps, streets with no sidewalk and trails never join other kinds, since they are drawn differently. */
 function joined(min, g, x0, y0, w, h, cell) {
-  const { pa, pb, slope, kind, nx, ny } = g, n = pa.length, A = [], B = [], S = [], K = [];
+  const { pa, pb, slope, style: kind, nx, ny } = g, n = pa.length, A = [], B = [], S = [], K = [];
   let start = -1, end = -1, length = 0, rise = 0, first = 0, family = -1;
   const close = () => { if (start >= 0) { A.push(start); B.push(end); S.push(length > 0 ? rise / length : 0); K.push(first); } start = -1; length = 0; rise = 0; };
   for (let i = 0; i < n; i++) {
     const k = kind[i];
     if (k === GAP) { close(); continue; }
-    const f = k === 7 ? 1 : k === 8 ? 2 : k >= TRAIL ? 3 : 0, p = pa[i], q = pb[i], dx = nx[q] - nx[p], dy = ny[q] - ny[p], d = Math.sqrt(dx * dx + dy * dy);
+    const f = k === 7 ? 1 : k === 8 ? 2 : k === THIN ? 4 : k >= TRAIL ? 3 : 0, p = pa[i], q = pb[i], dx = nx[q] - nx[p], dy = ny[q] - ny[p], d = Math.sqrt(dx * dx + dy * dy);
     if (start < 0 || p !== end || f !== family) { close(); start = p; first = k; family = f; }
     end = q; length += d; rise += Math.abs(slope[i]) * d;
     if (length >= min) close();
@@ -367,11 +370,11 @@ function slopeLines(from, z, x, y, count, at, binOf, snap = 1) {
   geoms.forEach((geom, bin) => { if (geom) features.push({ type: 2, geom, tags: [bin] }); });
   return features;
 }
-/** Steps are 21, streets with no sidewalk 22, trails 23. */
+/** Steps are 21, streets with no sidewalk 22, trails 23; from 24 on the same color steps again, for streets where no sidewalk was seen. */
 async function slopeTile(z, x, y, limit) {
   await ready;
   const S = WORLD / 2 ** z, x0 = x * S, y0 = y * S, k = EXTENT / S, ramp = new Ramp(limit);
-  const from = await squaresFor(z, x, y, tileBox(z, x, y)), out = new Writer(65536), lines = slopeLines(from, z, x, y, BINS + 4, LEVEL[z] || 0, (kd, s) => kd === 7 ? BINS + 1 : kd === 8 ? BINS + 2 : kd >= TRAIL ? BINS + 3 : ramp.bin(s));
+  const from = await squaresFor(z, x, y, tileBox(z, x, y)), out = new Writer(65536), lines = slopeLines(from, z, x, y, 2 * BINS + 5, LEVEL[z] || 0, (kd, s) => kd === 7 ? BINS + 1 : kd === 8 ? BINS + 2 : kd === THIN ? BINS + 4 + ramp.bin(s) : kd >= TRAIL ? BINS + 3 : ramp.bin(s));
   if (lines.length) out.part(3, layer('slope', ['b'], lines));
   if (z >= 15 && from.length) {                // the rings at crossings and the short steep spots, close up
     const { crossings: c, spots: s } = from[0][0], here = [x0, y0, x0 + S, y0 + S], cf = [], sf = [];
@@ -417,12 +420,14 @@ async function tap({ lat, lon, unit, close, limit }) {
     const up = s > 0 ? 1 : -1, ang = (Math.atan2((la2 - la1) * up, (lo2 - lo1) * up * Math.cos(la1 * RAD)) / RAD + 360) % 360;
     toward = Math.round(ang / 45) % 8;         // 0 east, 1 northeast, 2 north ...
   }
-  return { what: 'piece', slope: s, kind: g.kind[i], source: g.source[i], meters: metersBetween(la1, lo1, la2, lo2), toward, line: [[lo1, la1], [lo2, la2]] };
+  return { what: 'piece', slope: s, kind: g.kind[i], walk: g.walk[i], source: g.source[i], meters: metersBetween(la1, lo1, la2, lo2), toward, line: [[lo1, la1], [lo2, la2]] };
 }
 
 /* ---------- the walking network as one graph ---------- */
 /* how many meters each meter counts as, by kind; unpaved paths, trails and golf cart paths only where there is no other way within 20 times the distance */
 const KIND_FACTOR = [1, 1, 1, 1, 1.25, 2.5, 1.05, Infinity, Infinity, 2, 20, 20];
+/* the same for a street that has no sidewalk drawn, by what is known about one: a street where none was seen only when it saves half the way */
+const WALK_FACTOR = [1.25, 1.1, 1.1, 2];
 const CROSSING_COST = 15, PRIVATE_FACTOR = 3, UNMARKED_COST = 25, CROSSING = 1, STREET = 4, LOT = 5;
 
 /** Node numbers by position (millionths of a degree), in open addressing: much faster than a Map at a million nodes. */
@@ -475,7 +480,7 @@ class Graph {
     for (const g of squares) { most += g.nodeCount; pieces += g.pa.length + g.missing.length / 4; }
     const index = new NodeIndex(most), ila = new Int32Array(most), ilo = new Int32Array(most), height = new Float32Array(most);
     let ea = new Int32Array(pieces), eb = new Int32Array(pieces), slope = new Float32Array(pieces), length = new Float32Array(pieces);
-    let kind = new Uint8Array(pieces), priv = new Uint8Array(pieces), src = new Uint8Array(pieces), extra = new Float32Array(pieces), nn = 0, ne = 0;
+    let kind = new Uint8Array(pieces), walk = new Uint8Array(pieces), priv = new Uint8Array(pieces), src = new Uint8Array(pieces), extra = new Float32Array(pieces), nn = 0, ne = 0;
     const snap = new Uint8Array(most);
     for (const g of squares) {
       const local = new Int32Array(g.nodeCount).fill(-1), { at, meters } = g.extra;
@@ -490,7 +495,7 @@ class Graph {
         if (k === 7 || k === 8) continue;      // steps and streets with no sidewalk are never used
         const a = node(g.pa[i]), b = node(g.pb[i]);
         if (a === b) continue;
-        ea[ne] = a; eb[ne] = b; slope[ne] = g.slope[i]; kind[ne] = k; priv[ne] = g.priv[i]; src[ne] = g.source[i]; extra[ne] = more;
+        ea[ne] = a; eb[ne] = b; slope[ne] = g.slope[i]; kind[ne] = k; walk[ne] = g.walk[i]; priv[ne] = g.priv[i]; src[ne] = g.source[i]; extra[ne] = more;
         length[ne] = metersBetween(ila[a] / 1e6, ilo[a] / 1e6, ila[b] / 1e6, ilo[b] / 1e6);
         if (g.main[i] && k <= 6) { snap[a] = 1; snap[b] = 1; }
         ne++;
@@ -509,7 +514,7 @@ class Graph {
       ne++;
     }
     ea = ea.subarray(0, ne); eb = eb.subarray(0, ne); slope = slope.subarray(0, ne); length = length.subarray(0, ne);
-    kind = kind.subarray(0, ne); priv = priv.subarray(0, ne); src = src.subarray(0, ne); extra = extra.subarray(0, ne);
+    kind = kind.subarray(0, ne); walk = walk.subarray(0, ne); priv = priv.subarray(0, ne); src = src.subarray(0, ne); extra = extra.subarray(0, ne);
     // the pieces at each node, in compressed rows
     const off = new Int32Array(nn + 1);
     for (let e = 0; e < ne; e++) { off[ea[e] + 1]++; off[eb[e] + 1]++; }
@@ -520,7 +525,7 @@ class Graph {
       let k = fill[a]++; adjV[k] = b; adjE[k] = e; adjD[k] = 1;
       k = fill[b]++; adjV[k] = a; adjE[k] = e; adjD[k] = -1;
     }
-    Object.assign(this, { squares, box, nn, ne, ila, ilo, height, ea, eb, slope, length, kind, priv, src, firstUnmarked, extra, off, adjV, adjE, adjD });
+    Object.assign(this, { squares, box, nn, ne, ila, ilo, height, ea, eb, slope, length, kind, walk, priv, src, firstUnmarked, extra, off, adjV, adjE, adjD });
     this.spot = this.placeSpots();
     let count = 0;
     for (let i = 0; i < nn; i++) count += snap[i];
@@ -584,8 +589,9 @@ class Graph {
   }
   factor(e, o) {
     const k = this.kind[e];
-    if (k === STREET && o.avoidStreets) return Infinity;
-    return KIND_FACTOR[k] * (this.priv[e] ? PRIVATE_FACTOR : 1);
+    if (k !== STREET) return KIND_FACTOR[k] * (this.priv[e] ? PRIVATE_FACTOR : 1);
+    const w = this.walk[e];
+    return o.avoidStreets && (w === SIDEWALK.unknown || w === SIDEWALK.none) ? Infinity : WALK_FACTOR[w] * (this.priv[e] ? PRIVATE_FACTOR : 1);
   }
   /** Meters each piece counts as, taken from ea to eb and back, for these limits. Worked out once per search setting. */
   costs(o) {
@@ -657,18 +663,18 @@ class Graph {
 
   result(p, kind, o) {
     const { up: myUp, down: myDown } = o.own || { up: o.maxUp, down: o.maxDown }, n = p.nodes.length, r = {
-      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0,
-      meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1)
+      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0, noWalk: 0, unsure: 0,
+      meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1), walks: new Uint8Array(n - 1)
     };
     r.height[0] = this.height[p.nodes[0]];
     for (let k = 0, before = 255; k < n - 1; k++) {
       const e = p.edges[k], dir = p.dirs[k], kd = this.kind[e], len = this.length[e], s = this.slope[e] * dir, along = this.spot[e] * dir;
       if (kd === CROSSING && before !== CROSSING) r.crossings++;
-      before = r.kinds[k] = kd;
+      before = r.kinds[k] = kd; r.walks[k] = this.walk[e];
       if (Math.abs(along) > (along > 0 ? myUp : myDown)) { r.steepSpots++; if (Math.abs(along) > r.steepestSpot) { r.steepestSpot = Math.abs(along); r.steepestSpotUp = along > 0; } }
       r.meters += len;
-      if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len;
-      if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] <= 1) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
+      if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len; else if (kd === STREET) { if (this.walk[e] === SIDEWALK.none) r.noWalk += len; else if (this.walk[e] === SIDEWALK.unknown) r.unsure += len; }
+      if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] <= 1 || this.src[e] === 4) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
       r.up = Math.max(r.up, s); r.down = Math.max(r.down, -s);
       if (s > 0) r.climb += s * len;
       if (s > myUp + 1e-9 || -s > myDown + 1e-9) { r.steepMeters += len; r.steepest = Math.max(r.steepest, Math.abs(s)); }
@@ -936,6 +942,11 @@ function bearing(a, b) {                       // [lon, lat]
   const d = Math.atan2((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) / RAD;
   return d < 0 ? d + 360 : d;
 }
+/** What a step along a street says about its sidewalk: 3 none seen, 4 none seen on a part of it, 0 not known, 1 recorded, 2 likely. */
+function walkOf(m, meters) {
+  if (m[3] > 15) return m[3] >= 0.6 * meters ? 3 : 4;
+  return m[0] > 0.5 * meters ? 0 : m[1] >= m[2] ? 1 : 2;
+}
 async function stepsOf(r, squares, ids) {
   const list = (await Promise.all(ids.map(roads))).filter(Boolean), n = r.line.length, pieces = [];
   if (n < 2) return [];
@@ -950,7 +961,7 @@ async function stepsOf(r, squares, ids) {
       for (const road of list) { const hit = road.street(la, lo, bearing(a, b), !across, across ? 25 : 35); if (hit && hit.d < (best ? best.d : Infinity)) best = hit; }
       name = best ? best.name : null;
     }
-    pieces.push({ kind: k, cat, name, length, slope: r.slope[i + 1] });
+    pieces.push({ kind: k, walk: r.walks[i], cat, name, length, slope: r.slope[i + 1] });
   }
   // stretches of one kind along one street; one crossing stays one step even when split at a median
   const legs = [], len = l => r.at[l.last + 1] - r.at[l.first];
@@ -988,15 +999,17 @@ async function stepsOf(r, squares, ids) {
       const m = Math.abs(delta), size = m < 25 ? 0 : m < 60 ? 1 : m < 150 ? 2 : 3;
       turn = size === 3 ? 3 : delta > 0 ? size : -size;
     }
-    const byKind = {};
+    const byKind = {}, byWalk = [0, 0, 0, 0];
     let up = 0, down = 0, most = 0, main = 0;
     for (let i = l.first; i <= l.last; i++) {
       const p = pieces[i];
       if (p.kind !== 6) { byKind[p.kind] = (byKind[p.kind] || 0) + p.length; if (byKind[p.kind] > most) { most = byKind[p.kind]; main = p.kind; } }
+      if (l.cat === ROAD) byWalk[p.walk] += p.length;
       up = Math.max(up, p.slope); down = Math.max(down, -p.slope);
     }
     const s = { cat: l.cat, name: l.name, turn, first: index === 0, head: Math.floor(((startBearing(l) + 22.5) % 360) / 45) % 8, kind: main, meters: len(l), up, down, at: l.first };
     if (l.cat === CROSS) s.curb = curbOn(squares, r.line, l.first, l.last + 1, 4);
+    if (l.cat === ROAD) { s.walk = walkOf(byWalk, s.meters); if (s.walk === 4) s.bare = byWalk[3]; }
     return s;
   });
   steps.push({ arrive: true, at: n - 1, meters: 0, up: 0, down: 0 });

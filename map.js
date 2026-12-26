@@ -188,9 +188,11 @@ class AccessMap {
       { id: 'far', type: 'line', source: 'far', 'source-layer': 'far', maxzoom: 13.7, layout: round, paint: { 'line-color': this.farColors(ramp), 'line-width': zoomed(11, .85, 12, 1.15, 13, 1.35), 'line-opacity': zoomed(13.3, 1, 13.7, 0) } },
       line('none', ['==', ['get', 'b'], 22], { 'line-color': RAMP.NONE, 'line-width': width(.55) }),
       line('trail', ['==', ['get', 'b'], 23], { 'line-color': RAMP.TRAIL, 'line-width': width(.5), 'line-dasharray': [2.6, 2] }, { 'line-cap': 'butt' }),
+      line('slope-thin', ['all', ['>=', ['get', 'b'], 24], ['<', ['get', 'b'], 44]], { 'line-color': this.colors(ramp, 24), 'line-width': width(.5) }),       // no sidewalk seen
       line('slope', ['<', ['get', 'b'], 20], { 'line-color': this.colors(ramp), 'line-width': width(1) }),
       line('steps', ['==', ['get', 'b'], 21], { 'line-color': RAMP.STEPS, 'line-width': width(1), 'line-dasharray': [.7, .7] }, { 'line-cap': 'butt' }),
       line('over', ['==', ['get', 'b'], 20], { 'line-color': RAMP.OVER, 'line-width': width(.75), 'line-dasharray': [2.4, 2.9] }),
+      line('over-thin', ['==', ['get', 'b'], 44], { 'line-color': RAMP.OVER, 'line-width': width(.45), 'line-dasharray': [4, 4.4] }),
       ...labelLayers(),
       { id: 'picked', type: 'line', source: 'mark', filter: ['==', ['geometry-type'], 'LineString'], layout: round, paint: { 'line-color': RAMP.MARK, 'line-width': 7 } },
       { id: 'faded', type: 'fill', source: 'reach', filter: ['==', ['get', 'k'], 'out'], paint: { 'fill-color': '#f3f4f1', 'fill-opacity': .66 } },
@@ -209,7 +211,7 @@ class AccessMap {
       icons('ends', 'ends', { 'icon-anchor': 'bottom', 'icon-offset': [0, 3], 'symbol-z-order': 'source' })
     ].map(l => l.id === 'me' ? Object.assign(l, { filter: ['has', 'i'] }) : l.id === 'mark' ? Object.assign(l, { filter: ['==', ['geometry-type'], 'Point'] }) : l);
   }
-  colors(ramp) { return ['match', ['get', 'b'], ...ramp.colors.flatMap((c, i) => [i, c]), RAMP.OVER]; }
+  colors(ramp, first = 0) { return ['match', ['get', 'b'], ...ramp.colors.flatMap((c, i) => [first + i, c]), RAMP.OVER]; }
   farColors(ramp) { return ['match', ['get', 'q'], ...Array.from({ length: 41 }, (_, q) => [q, ramp.color(q / 200)]).flat(), 41, RAMP.STEPS, RAMP.NONE]; }
   set(id, data) { const s = this.map.getSource(id); if (s) s.setData(data); }
 
@@ -220,6 +222,7 @@ class AccessMap {
     this.ready.then(() => {
       const ramp = new RAMP.Ramp(limit);
       this.map.setPaintProperty('slope', 'line-color', this.colors(ramp));
+      this.map.setPaintProperty('slope-thin', 'line-color', this.colors(ramp, 24));
       this.map.setPaintProperty('far', 'line-color', this.farColors(ramp));
       this.map.getSource('slope').setTiles([this.slopeURL()]);
       this.paintOverview();
