@@ -106,7 +106,7 @@ function draw() {
   if (!same) stopPlay();
   const held = same && document.activeElement && p.contains(document.activeElement) ? document.activeElement.dataset.do + '|' + (document.activeElement.dataset.v || '') : null;
   shown = v;
-  document.body.className = [v === 'home' ? 'at-home' : '', v === 'reach' ? 'in-reach' : '', v === 'pick' ? 'picking' : '', v === 'where' ? 'in-where' : ''].join(' ').trim();
+  document.body.className = [v === 'home' ? 'at-home' : '', v === 'reach' ? 'in-reach' : '', v === 'pick' ? 'picking' : '', v === 'where' ? 'in-where' : '', v === 'where' && typingWhere() ? 'typing' : ''].join(' ').trim();
   VIEWS[v](p);
   if (same) p.scrollTop = top;
   if (held) { const [d, x] = held.split('|'), b = [...p.querySelectorAll('[data-do]')].find(q => q.dataset.do === d && (q.dataset.v || '') === x); if (b) b.focus({ preventScroll: true }); }
@@ -193,8 +193,8 @@ const describe = h => (h.meters === undefined || h.meters === null ? '' : distan
 const item = (d, v, ic, title, more, cls) => '<button class="item" data-do="' + d + '" data-v="' + esc(v) + '">' + (ic ? '<span class="disc' + (cls ? ' ' + cls : '') + '">' + ic + '</span>' : '') + '<span class="grow"><b>' + esc(title) + '</b>' + (more ? '<small' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(more) + '</small>' : '') + '</span></button>';
 const savedIcon = p => solid(FILLED[p.icon] ? p.icon : 'star');
 VIEWS.where = p => {
-  const w = S.where, typing = w.editing || w.text;
-  p.className = 'where' + (typing ? ' open' : '');
+  const w = S.where, typing = typingWhere();
+  p.className = 'where' + (typing && (!wide() || (w.editing ? w.startText : w.text)) ? ' open' : '');
   if (!$('w-ends') || p.dataset.lang !== LANG) {
     p.dataset.lang = LANG;
     p.innerHTML = '<div class="stack" style="flex:1;min-height:0"><div class="head"><h2>' + esc(L('Where to?')) + '</h2><button class="x big" data-do="closeWhere" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div><div class="ends" id="w-ends"></div><div class="small quiet" id="w-note" role="status"></div><div id="w-more" class="stack" style="flex:1;min-height:0"></div></div>';
@@ -207,21 +207,23 @@ VIEWS.where = p => {
     $('w-end').value = w.text;
     if (!w.editing) ends.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button')) DO.editStart(); });
   }
-  if (!w.editing) { const b = $('w-from'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
+  if (!w.editing) { const b = $('w-from'), k = ends.querySelector('.end button'); k.dataset.do = w.startOnMap ? 'keepStart' : 'editStart'; k.textContent = L(w.startOnMap ? 'Cancel' : 'Change'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
   $('w-clear').hidden = !w.text || w.editing;
-  const hint = w.message || (wide() ? L(w.editing ? 'Or click the map to set the start.' : 'Or click the map to set the destination.') : '');
-  $('w-note').textContent = hint; $('w-note').hidden = !hint;
+  const tip = wide() ? (w.editing || w.startOnMap ? 'Or click the map to set the start.' : 'Or click the map to set the destination.') : typing ? '' : w.startOnMap ? 'Tap the map to choose a start.' : 'Or tap the map to set the destination.';
+  $('w-note').className = w.message ? 'small quiet' : w.startOnMap ? 'tip now' : 'tip'; $('w-note').innerHTML = w.message ? esc(w.message) : tip ? icon('tap') + '<span>' + esc(L(tip)) + '</span>' : ''; $('w-note').hidden = !w.message && !tip;
   const more = $('w-more');
   if (!typing) {
     const h = savedAs('house'), k = savedAs('work');
-    more.innerHTML = '<div class="chips"><button data-do="chip" data-v="house">' + icon('house') + esc(h ? h.name : L('Home')) + '</button><button data-do="chip" data-v="work">' + icon('work') + esc(k ? k.name : L('Work')) + '</button><button data-do="pickOnMap">' + icon('tap') + esc(L('On map')) + '</button></div>' +
-      '<button class="reach" data-do="reach" style="margin-top:6px">' + icon('map') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button><button class="link" data-do="example" style="justify-content:center">' + esc(L('Try an example route')) + '</button>';
+    more.innerHTML = '<div class="chips"><button data-do="chip" data-v="house">' + icon('house') + esc(h ? h.name : L('Home')) + '</button><button data-do="chip" data-v="work">' + icon('work') + esc(k ? k.name : L('Work')) + '</button></div>' +
+      '<button class="reach" data-do="reach" style="margin-top:6px">' + icon('map') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button>' + (wide() || blocked ? '<button class="link" data-do="example" style="justify-content:center">' + esc(L('Try an example route')) + '</button>' : '');
   } else {
     const q = (w.editing ? w.startText : w.text).trim().toLowerCase(), kept = S.saved.filter(s => !q || s.name.toLowerCase().includes(q));
-    more.innerHTML = '<div class="list" id="w-list">' + (w.editing ? item('startHere', '', solid('here'), L('My location')) + item('startOnMap', '', icon('tap'), L('Choose on the map')) : '') + (kept.length ? '<h3>' + esc(L('Saved')) + '</h3>' + kept.map(s => item('pickSaved', S.saved.indexOf(s), savedIcon(s), s.name)).join('') : '') +
+    more.innerHTML = '<div class="list" id="w-list">' + (w.editing ? item('startHere', '', solid('here'), L('My location')) : '') + (q ? '' : item(w.editing ? 'startOnMap' : 'lower', '', icon('tap'), L('Choose on the map'))) + (kept.length ? '<h3>' + esc(L('Saved')) + '</h3>' + kept.map(s => item('pickSaved', S.saved.indexOf(s), savedIcon(s), s.name)).join('') : '') +
       (w.hits && w.hits.length ? '<h3>' + esc(L('On this map')) + '</h3>' + w.hits.map((h, i) => item('pickHit', i, '', h.title, describe(h))).join('') : q && w.hits ? '<p class="note">' + esc(L('Nothing found on this map. Try an address, a street or the name of a place.')) + '</p>' : q ? '<p class="note row"><span class="spin"></span>' + esc(L('Looking around...')) + '</p>' : '') + '</div>';
   }
 };
+/** On a phone the panel stays low, with the map above it, until a field is being typed in. */
+const typingWhere = () => { const w = S.where; return !!(w && (w.editing || w.text || w.typing && !wide())); };
 let looking = 0;
 async function look(text, near) {
   const w = S.where, n = ++looking;
@@ -241,7 +243,11 @@ document.addEventListener('keydown', e => {
   else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.getAttribute('role') === 'radio') { const all_ = [...e.target.parentElement.children], i = (all_.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : all_.length - 1)) % all_.length; e.preventDefault(); all_[i].focus(); }
   else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.id === 'graph' && S.route && S.route.r) { e.preventDefault(); scrub(Math.max(0, Math.min(S.route.r.at.length - 1, (S.route.scrub === null ? 0 : S.route.scrub) + (e.key === 'ArrowRight' ? 3 : -3)))); }
 });
-document.addEventListener('focusin', e => { if (e.target.id === 'w-end' && S.where && S.where.editing) DO.keepStart(); });
+document.addEventListener('focusin', e => {
+  const w = S.where; if (e.target.id !== 'w-end' || !w) return;
+  if (w.editing || w.startOnMap) DO.keepStart();
+  if (!w.typing) { w.typing = true; if (!wide()) draw(); }
+});
 
 /* ---------- the route ---------- */
 const newRoute = o => Object.assign({ from: null, to: null, busy: false, locating: false, status: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
@@ -499,8 +505,10 @@ async function tapped(e) {
   $('menu').hidden = true;
   if (S.nav) return;
   const R = S.route;
-  if (S.where && !S.card) { DO.took(await spot(e)); return; }                  // Where to? is open beside the map
-  if (R && (R.pick || !R.from && !R.locating || !R.to)) { setEnd(R.pick || (R.from ? 'to' : 'from'), await spot(e)); return; }
+  const where = S.where && !S.card, end = R && (R.pick || !R.from && !R.locating || !R.to);      // a tap sets the start or the destination
+  if ((where || end) && M.map.getZoom() < 12.6) { M.go(e.lon, e.lat, { zoom: 14.6 }); toast(L('Now tap the exact spot.')); return; }
+  if (where) { DO.took(await spot(e)); return; }
+  if (end) { setEnd(R.pick || (R.from ? 'to' : 'from'), await spot(e)); return; }
   if (!e.any) { if (S.card) DO.closeCard(); return; }
   const hit = await drawer.ask('tap', { lat: e.lat, lon: e.lon, unit: e.unit, close: e.close, limit: S.up / 100 });
   if (!hit) { if (S.card) DO.closeCard(); return; }
@@ -511,17 +519,11 @@ async function tapped(e) {
 /** A spot chosen on the map, named after the nearest mapped address when one is close. */
 async function spot(p) { const a = await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => ''); return { name: a ? LF('Near %@', a) : L('Point on the map'), lat: p.lat, lon: p.lon }; }
 function setEnd(k, p) {
-  const w = S.route && S.route.asked;
-  if (w) { S.route.asked = null; if (S.route.pick === 'from' && k === 'from') { w.start = p; backToWhere(w); return; } }      // Where to? asked for the start; now the destination
   if (!S.route) S.route = newRoute();
   const R = S.route; R.pick = null; S.where = null; S.card = null; M.showMark(null); if (S.reach) { S.reach = null; M.showReach(null); M.showPerson(null); }
   R[k] = p;
   if (k === 'to' && !R.from) startFromHere(); else find();
 }
-
-/** Where to? hands over to the map for one tap; a start or a Cancel goes back to it. */
-function fromMap(k) { const w = S.where; S.where = null; S.route = newRoute({ from: w.start, pick: k, asked: w }); find(); if (M.map.getZoom() < 13) toast(L('Zoom in to find the spot.')); }
-function backToWhere(w) { asked++; S.route = null; M.showEnds(w.start, null); Object.assign(w, { editing: false, startText: '', hits: [], message: '' }); S.where = w; draw(); if (w.text) look(w.text, w.start); if (wide()) $('w-end').focus(); }
 
 /* press and hold, or a right click */
 let held = null;
@@ -688,18 +690,20 @@ const DO = {
     if (!again) { [S.up, S.down] = limitsOf(v); limitsChanged(); draw(); }
     if (v === 'custom' && view() === 'home') sheet(L('My limits'), '<div class="body stack"><p class="quiet" style="font-size:15px">' + esc(L('The steepest slope you want to take. The map\'s colors and your routes follow it.')) + '</p>' + sliders() + '<p class="small quiet">' + esc(L('8.3% (1:12) is the steepest a ramp may be under the ADA.')) + '</p></div>');
   },
-  where() { S.where = { start: null, editing: false, text: '', startText: '', hits: [], message: '' }; draw(); $('w-end').focus(); finder.ask('places').catch(() => {}); },
-  closeWhere() { S.where = null; M.showEnds(); draw(); },
-  editStart() { Object.assign(S.where, { editing: true, startText: '', hits: [], message: '' }); draw(); $('w-start').focus(); },
-  keepStart() { const w = S.where; w.editing = false; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
+  where() { S.where = { start: null, editing: false, startOnMap: false, typing: false, text: '', startText: '', hits: [], message: '' }; const seen = fix && M && M.visible(fix.lon, fix.lat); draw(); if (seen && !M.visible(fix.lon, fix.lat)) M.go(fix.lon, fix.lat, { duration: 400 }); if (wide()) $('w-end').focus(); finder.ask('places').catch(() => {}); },
+  closeWhere() { if (!wide() && typingWhere()) { S.where.editing = false; DO.lower(); return; } S.where = null; M.showEnds(); draw(); },
+  editStart() { Object.assign(S.where, { editing: true, startOnMap: false, startText: '', hits: [], message: '' }); draw(); $('w-start').focus(); },
+  keepStart() { const w = S.where; w.editing = w.startOnMap = false; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
   clearEnd() { S.where.text = ''; S.where.hits = []; $('w-end').value = ''; draw(); $('w-end').focus(); },
-  async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; M.showEnds(); DO.keepStart(); $('w-end').focus(); } catch (e) { w.message = String(e); draw(); } },
+  async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; M.showEnds(); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower(); } catch (e) { w.message = String(e); draw(); } },
   pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }); },
   pickSaved(v) { DO.took(place(S.saved[+v])); },
-  took(p) { const w = S.where; if (w.editing) { w.start = p; M.showEnds(p, null); DO.keepStart(); $('w-end').focus(); } else plan(w.start, p); },
+  took(p) { const w = S.where; if (!w.editing && !w.startOnMap) { plan(w.start, p); return; } w.start = p; M.showEnds(p, null); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower(); },
   chip(k) { const s = savedAs(k); if (s) plan(S.where.start, place(s)); else choose(k, k === 'house' ? 'Home' : 'Work', p => { const start = S.where && S.where.start; DO.setKept(k, p); plan(start || null, { ...p, name: L(k === 'house' ? 'Home' : 'Work') }); }); },
   setKept(k, p) { S.saved = S.saved.filter(q => q.icon !== k); S.saved.push({ name: L(k === 'house' ? 'Home' : 'Work'), la: p.lat, lo: p.lon, icon: k }); storeSaved(); },
-  pickOnMap() { fromMap('to'); }, startOnMap() { fromMap('from'); },
+  startOnMap() { const w = S.where; Object.assign(w, { editing: false, startText: '', startOnMap: true }); DO.lower(); },
+  /** Back to the low panel, with the map above it. */
+  lower() { const w = S.where; Object.assign(w, { typing: false, text: '', hits: [], message: '' }); looking++; if (document.activeElement) document.activeElement.blur(); $('w-end').value = ''; draw(); },
   reach() { openReach(S.where && S.where.start); },
   example() { S.where = null; S.route = newRoute({ from: { name: 'Woodbury Community Park', lat: 33.69749, lon: -117.75165 }, to: { name: 'Crean Lutheran High School', lat: 33.70393, lon: -117.73054 } }); find(); },
   goSaved(v) { S.card = null; plan(null, place(S.saved[+v])); },
@@ -708,7 +712,7 @@ const DO = {
   editRoute() { S.route.editing = true; draw(); }, fold() { S.route.editing = false; draw(); M.fitRoute(); },
   pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { S.route[k] = p; find(); }, { onMap: true }); },
   swap() { const R = S.route; [R.from, R.to] = [R.to, R.from]; find(); },
-  cancelPick() { const R = S.route; if (R.asked) { backToWhere(R.asked); return; } R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } find(); },
+  cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } find(); },
   saveTo() { const t = S.route.to; savePlace(t, t.name); },
   steps() { const w = S.route.r.words; sheet(L('Steps'), '<div class="list">' + w.map(s => item('step', s.id, stepIcon(s.icon), s.text, s.detail, s.warn ? 'warn' : '')).join('') + '<p class="note">' + esc(L('Tap a step to see where it starts on the map. Street names come from the nearest named street, so check signs as you go.')) + '</p></div>'); },
   step(v) { const s = S.route.r.words[+v]; $('sheet').close(); scrub(s.at); const [x, y] = S.route.r.line[s.at]; M.go(x, y, { zoom: Math.max(16, M.map.getZoom()) }); },

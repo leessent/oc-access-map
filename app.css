@@ -112,6 +112,7 @@ h2 { font-size: 22px; font-weight: 800; line-height: 1.2; letter-spacing: -.01em
 .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--green); flex: none; } .dot.b { background: var(--red); }
 
 /* where to? */
+.tip { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--quiet); } .tip .i { color: var(--navy); width: 18px; height: 18px; flex: none; } .tip.now { color: var(--navy); font-weight: 600; }
 .ends { background: var(--field); border-radius: 22px; padding: 0 14px 0 18px; }
 .end { display: flex; align-items: center; gap: 14px; min-height: 62px; cursor: text; }
 .end + .end { border-top: 1px solid #d5dee7; }
@@ -213,8 +214,9 @@ details { border-top: 1px solid var(--hair); } details:last-of-type { border-bot
 }
 @media (min-width: 760px) and (max-height: 560px) { #panel.home { top: 128px; } .hill { transform-origin: 0 100%; } }
 @media (max-width: 759px) {
-  .in-where #top, .in-where #tools, .in-where #credit { display: none; }
-  #panel.where { top: calc(12px + var(--st)); box-shadow: 0 0 0 100vmax rgba(20, 38, 58, .3); }
+  .typing #top, .typing #tools, .typing #credit { display: none; }
+  #panel.where { top: auto; padding-bottom: calc(16px + var(--sb)); } #panel.where .stack { gap: 12px; flex: none !important; } #panel.where .reach { margin-top: 0 !important; }
+  #panel.where.open { top: calc(12px + var(--st)); padding-bottom: 0; box-shadow: 0 0 0 100vmax rgba(20, 38, 58, .3); } #panel.where.open .stack { flex: 1 !important; }
   dialog { margin: auto 0 0; width: 100vw; border-radius: 28px 28px 0 0; max-height: 90%; padding-bottom: var(--sb); }
   .in-reach #credit { bottom: calc(var(--ph) + 8px); }
 }
