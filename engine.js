@@ -657,7 +657,7 @@ class Graph {
 
   result(p, kind, o) {
     const n = p.nodes.length, r = {
-      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepPieces: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0,
+      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0,
       meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1)
     };
     r.height[0] = this.height[p.nodes[0]];
@@ -671,7 +671,7 @@ class Graph {
       if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] <= 1) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
       r.up = Math.max(r.up, s); r.down = Math.max(r.down, -s);
       if (s > 0) r.climb += s * len;
-      if (s > o.maxUp + 1e-9 || -s > o.maxDown + 1e-9) r.steepPieces++;
+      if (s > o.maxUp + 1e-9 || -s > o.maxDown + 1e-9) { r.steepMeters += len; r.steepest = Math.max(r.steepest, Math.abs(s)); }
       r.at[k + 1] = r.meters; r.height[k + 1] = this.height[p.nodes[k + 1]]; r.slope[k + 1] = s;
     }
     return r;

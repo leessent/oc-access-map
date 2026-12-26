@@ -339,9 +339,8 @@ async function find(o) {
   if (r) {
     r.ends = offMap(r, R.from, R.to);
     r.words = stepWords(r, R.to.name); R.editing = R.editing && !!(o && o.stay);          // folded again, unless a slider is being moved
-    const worst = percent(Math.max(r.up, r.down));
     R.status = r.kind === 'within' ? L('Every stretch stays within your limits.') : r.kind === 'nearby' ? L('No route stays within your limits right at these spots. This one starts or ends a short way off; the dashed part is steeper.')
-      : r.steepPieces === 1 ? LF('No route stays within your limits. This is the gentlest one: 1 short stretch is steeper, up to %@.', worst) : LF('No route stays within your limits. This is the gentlest one: %ld short stretches are steeper, up to %@.', r.steepPieces, worst);
+      : LF('No route stays within your limits. This is the gentlest one: %@ of it is steeper, up to %@.', distance(Math.max(r.steepMeters, 3.1)), percent(r.steepest));
   } else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem] || PROBLEM.none);
   M.showRoute(r, S.up, S.down);
   draw();
