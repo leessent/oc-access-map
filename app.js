@@ -1,0 +1,773 @@
+/* The web map's screens, the same ones as in the iPhone app: the first screen with the hill, Where to?, the route, Where I can go,
+   guidance, and the cards for a tapped street, crossing or steep spot. */
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const keep = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* for this visit only */ } }, drop(k) { try { localStorage.removeItem(k); } catch (e) { /* fine */ } } };
+const EMBED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const FULL = 'https://leessent.github.io/oc-access-map/', STORE = 'https://apps.apple.com/app/id6844239034', MAIL = 'sciforward.ocaccess@gmail.com';
+const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const wide = () => innerWidth >= 760;
+
+/* ---------- words ---------- */
+const LANGS = [['en', 'English'], ['es', 'Español'], ['vi', 'Tiếng Việt'], ['ko', '한국어'], ['zh-Hans', '简体中文']];
+let W = {}, LANG = 'en';
+const L = k => W[k] || (k === 'action.start' ? 'Start' : k === 'kind.steps' ? 'Steps' : k);
+/** A text with its blanks filled in: %@ for words, %ld for whole numbers, in order or numbered (%2$@). */
+const LF = (k, ...a) => { let i = 0; return L(k).replace(/%(?:(\d+)\$)?(?:@|ld)|%%/g, (m, n) => m === '%%' ? '%' : String(a[n ? n - 1 : i++])); };
+async function language(code) {
+  LANG = LANGS.some(l => l[0] === code) ? code : 'en';
+  W = LANG === 'en' ? {} : await fetch('words/' + LANG + '.json' + (V ? '?v=' + V : '')).then(r => r.json()).catch(() => { LANG = 'en'; return {}; });
+  document.documentElement.lang = LANG;
+}
+function wantedLanguage() {
+  const own = keep.get('iam-lang'); if (own) return own;
+  for (const l of navigator.languages || [navigator.language || 'en']) { const s = l.toLowerCase(); if (/^zh/.test(s)) return 'zh-Hans'; const hit = LANGS.find(x => s.startsWith(x[0])); if (hit) return hit[0]; }
+  return 'en';
+}
+
+/* ---------- icons ---------- */
+const PATHS = {
+  search: '<circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.3 15.3 20.5 20.5"/>', right: '<path d="M4.5 12h15M13 5.5l6.5 6.5-6.5 6.5"/>', house: '<path d="M3.5 11.6 12 4l8.5 7.6M6 9.6V20h4.3v-5.6h3.4V20H18V9.6"/>',
+  work: '<rect x="3.5" y="7.6" width="17" height="12" rx="2.2"/><path d="M8.6 7.6V5.7A1.7 1.7 0 0 1 10.3 4h3.4a1.7 1.7 0 0 1 1.7 1.7v1.9M3.5 12.8h17M12 12v2"/>', star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
+  school: '<path d="M2.5 9.2 12 4.6l9.5 4.6-9.5 4.6zM6.4 11.3v5c3 2.5 8.2 2.5 11.2 0v-5M21.5 9.2v5.6"/>', plus: '<path d="M12 4.8v14.4M4.8 12h14.4"/>', minus: '<path d="M4.8 12h14.4"/>', map: '<path d="M9 4.4 3.5 6.8v13L9 17.4l6 2.4 5.5-2.4v-13L15 6.8zM9 4.4v13M15 6.8v13"/>',
+  here: '<path d="M20.6 3.4 3.4 10.6l7.4 2.6 2.6 7.4z"/>', info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11.2v5M12 7.7v.1"/>', x: '<path d="M5 5l14 14M19 5 5 19"/>', next: '<path d="m9 5 7 7-7 7"/>', prev: '<path d="m15 5-7 7 7 7"/>',
+  tap: '<path d="M9 12.6V5.4a1.6 1.6 0 0 1 3.2 0v5.2M12.2 10.4a1.6 1.6 0 0 1 3.2 0v1.2M15.4 11.4a1.6 1.6 0 0 1 3.2 0v3.8c0 3.4-2.1 5.6-5.3 5.6h-1c-2 0-3.4-.8-4.5-2.5l-2.9-4.5c-.5-.8-.3-1.7.4-2.1.7-.5 1.6-.3 2.1.4L9 14.6"/>',
+  list: '<path d="M8.6 6h12M8.6 12h12M8.6 18h12M4 6h.01M4 12h.01M4 18h.01"/>', updown: '<path d="M12 3.6v16.8M8 7.6l4-4 4 4M8 16.4l4 4 4-4"/>', shrink: '<path d="M10 19.5V14H4.5M10 14l-6 6M14 4.5V10h5.5M14 10l6-6"/>', swap: '<path d="M8 4v15.5M4.4 7.6 8 4l3.6 3.6M16 20V4.5M12.4 16.4 16 20l3.6-3.6"/>',
+  food: '<path d="M7 3v18M4.4 3v4.4A2.6 2.6 0 0 0 7 10a2.6 2.6 0 0 0 2.6-2.6V3M17.4 13H14V9.6C14 6.6 15 4.4 17.4 3v18"/>', shop: '<path d="M5.4 8h13.2l1 12.4H4.4zM8.7 10.6V7a3.3 3.3 0 0 1 6.6 0v3.6"/>', park: '<path d="M12 21v-5M12 3 6.6 9.6H9L5.2 16h13.6L15 9.6h2.4z"/>', health: '<path d="M9.4 4h5.2v5.4H20v5.2h-5.4V20H9.4v-5.4H4V9.4h5.4z"/>',
+  globe: '<circle cx="12" cy="12" r="8.8"/><path d="M3.2 12h17.6M12 3.2c5 5 5 12.6 0 17.6M12 3.2c-5 5-5 12.6 0 17.6"/>', mail: '<rect x="3.4" y="5.4" width="17.2" height="13.2" rx="2.2"/><path d="m4 7 8 6 8-6"/>', trash: '<path d="M4.5 7h15M9.5 7V4.4h5V7M6.6 7l1 13h8.8l1-13"/>', phone: '<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M11 18h2"/>',
+  up: '<path d="M12 20V4.6M5.6 11 12 4.6l6.4 6.4"/>', bearR: '<path d="M7 20v-6.4L17.6 5.4M10.2 5.2h7.6v7.6"/>', turnR: '<path d="M6 20v-7a4.2 4.2 0 0 1 4.2-4.2H19M14.4 4.2 19 8.8l-4.6 4.6"/>', around: '<path d="M7 20V9.4a5 5 0 0 1 10 0v6M12.8 11.6l4.2 4.2 4.2-4.2"/>', cross: '<path d="M3.4 12h17.2M7.6 7.6 3.2 12l4.4 4.4M16.4 7.6l4.4 4.4-4.4 4.4"/>',
+  flag: '<path d="M5.6 21V4M5.6 5c4.4-2.2 7.6 2 12.8 0v8.4c-5.2 2-8.4-2.2-12.8 0"/>', warn: '<path d="M12 4.2 3 19.6h18zM12 10v4.4M12 17v.1"/>', speak: '<path d="M4 9.4v5.2h3.4L12 18.6V5.4L7.4 9.4zM15.4 9.2a4 4 0 0 1 0 5.6M18 6.4a8 8 0 0 1 0 11.2"/>', mute: '<path d="M4 9.4v5.2h3.4L12 18.6V5.4L7.4 9.4zM16 9.6l4.8 4.8M20.8 9.6 16 14.4"/>',
+  compass: '<circle cx="12" cy="12" r="8.8"/><path d="m15.8 8.2-2.2 5.4-5.4 2.2 2.2-5.4z"/>', north: '<circle cx="12" cy="12" r="8.8"/><path d="M9.2 16V8l5.6 8V8"/>', full: '<path d="M4 9.5V4h5.5M14.500 4H20v5.500M20 14.500V20h-5.500M9.500 20H4v-5.500"/>'
+};
+const FILLED = { go: 'M12 2.800 4.800 20.200l7.200-3.200 7.200 3.200z', play: 'M7 4.200v15.600L20 12z', pause: 'M6.500 4.500h4v15h-4zM13.500 4.500h4v15h-4z', here: 'M21 3 3 10.500l7.800 2.700L13.500 21z', house: 'M12 3.200 2.800 11.400h2.600V20.500h5.200v-6h2.800v6h5.200v-9.100h2.600z', work: 'M8 6.800V5.600A2.400 2.400 0 0 1 10.400 3.200h3.200A2.400 2.400 0 0 1 16 5.600v1.200h3a2 2 0 0 1 2 2V18.500a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.800a2 2 0 0 1 2-2zM10 6.800h4V5.600a.5.500 0 0 0-.5-.5h-3a.5.500 0 0 0-.5.500z', star: 'm12 2.800 2.900 5.900 6.500.9-4.700 4.600 1.100 6.500-5.800-3.100-5.800 3.100 1.100-6.500L2.600 9.600l6.500-.9z', school: 'M12 4 1.500 9.200 12 14.400l8.300-4.100v5.500h1.700V9.200zM5.800 12.900v3.700c3.400 3 9 3 12.400 0v-3.700L12 16z' };
+const icon = (n, more) => { const flip = n === 'bearL' || n === 'turnL', p = PATHS[flip ? n.slice(0, -1) + 'R' : n]; return '<svg class="i' + (more ? ' ' + more : '') + '" viewBox="0 0 24 24" aria-hidden="true"' + (flip ? ' style="transform:scaleX(-1)"' : '') + '>' + p + '</svg>'; };
+const solid = n => '<svg class="i f" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="' + FILLED[n] + '"/></svg>';
+const rings = k => CHAIR[k].map(r => 'M' + r.map((v, i) => (i % 2 ? '' : i ? 'L' : '') + v / 10 + (i % 2 ? '' : ' ')).join('') + 'Z').join('');
+const chair = power => '<svg viewBox="0 0 120 116" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="' + rings(power ? 'powerRings' : 'manualRings') + '"/></svg>';
+
+/* ---------- numbers ---------- */
+const percent = s => (s * 100 < 10 ? (s * 100).toFixed(1) : (s * 100).toFixed(0)) + '%';
+const limit = p => (Math.round(p * 10) % 10 === 0 ? p.toFixed(0) : p.toFixed(1)) + '%';
+/** Feet, to the nearest 10 unless exact, then miles from 1,000 ft. */
+const distance = (m, exact) => { const ft = m * 3.28084; return ft < 1000 ? LF('%ld ft', exact ? Math.round(ft) : Math.round(ft / 10) * 10) : LF('%@ mi', (ft / 5280).toFixed(1)); };
+const metersApart = (a, b) => Math.hypot((b.lat - a.lat) * 110540, (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));
+const COVER = 'You\'re outside the map area. This map covers 34 cities in Orange County, California.';
+
+/* ---------- what is going on ---------- */
+const LIMITS = { manual: [8.3, 10], power: [12.5, 12.5] };
+const CHAIRS = [['manual', 'Manual', 'Manual chair'], ['power', 'Power', 'Power chair'], ['custom', 'Custom', 'Custom']];
+const S = {
+  chair: 'manual', up: 8.3, down: 10, avoid: false, saved: [], rolled: false,
+  where: null,                                  // Where to? {start, editing, text, startText, hits, message}
+  route: null,                                  // {from, to, busy, locating, status, r, editing, pick, scrub, playing, only, tall}
+  reach: null,                                  // {start, miles, busy, message, area, places, limit}
+  card: null,                                   // what was tapped
+  nav: null
+};
+function limitsOf(chair) {
+  if (LIMITS[chair]) return LIMITS[chair];
+  const n = (k, usual) => { const v = parseFloat(keep.get(k)); return v >= 4 && v <= 15 ? v : usual; };
+  return [n('iam-up', 8), n('iam-down', 10)];
+}
+{
+  const c = keep.get('iam-chair'); if (CHAIRS.some(x => x[0] === c)) S.chair = c;
+  [S.up, S.down] = limitsOf(S.chair);
+  try { S.saved = (JSON.parse(keep.get('iam-saved') || '[]') || []).filter(p => p && typeof p.la === 'number' && typeof p.lo === 'number' && p.name); } catch (e) { S.saved = []; }
+}
+const place = p => ({ name: p.name, lat: p.la, lon: p.lo });
+const savedAs = k => S.saved.find(p => p.icon === k);
+const storeSaved = () => keep.set('iam-saved', JSON.stringify(S.saved));
+const savedAt = p => S.saved.some(q => Math.abs(q.la - p.lat) < 5e-5 && Math.abs(q.lo - p.lon) < 5e-5);
+let M = null;                                   // the map
+
+/* ---------- where the person is ---------- */
+let fix = null;                                 // the last good one
+let blocked = false;                            // the browser, or the page around this one, does not give it
+try { const pol = document.permissionsPolicy || document.featurePolicy; if (pol && !pol.allowsFeature('geolocation')) blocked = true; } catch (e) { /* asked later */ }
+try { navigator.permissions.query({ name: 'geolocation' }).then(q => { const see = () => { blocked = blocked && EMBED || q.state === 'denied'; if (S.where) draw(); }; see(); q.onchange = see; }).catch(() => {}); } catch (e) { /* asked later */ }
+function locate() {
+  if (fix && Date.now() - fix.t < 15000 && fix.accuracy <= 50) return Promise.resolve(fix);
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no({ code: 2 });
+    navigator.geolocation.getCurrentPosition(p => ok(got(p)), no, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+  });
+}
+const got = p => (fix = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, course: p.coords.heading, speed: p.coords.speed, t: Date.now() });
+const covered = p => finder.ask('covers', { lat: p.lat, lon: p.lon });
+const noPlace = e => { if (e && e.code === 1) blocked = true; return why(e); };
+const why = e => e && e.code === 1 ? (EMBED ? L('Location can\'t be used inside this page.') : L('Location is off for this site. You can allow it in your browser\'s settings.')) : L('Your location is not available right now.');
+/** Where the person is, when that is on this map; otherwise says why not. */
+async function here() { let p; try { p = await locate(); } catch (e) { throw noPlace(e); } M.showMe(p); if (!await covered(p)) throw L(COVER); return p; }
+
+/* ---------- drawing the screens ---------- */
+const VIEWS = {};
+let shown = '';
+const view = () => S.nav ? 'nav' : S.card ? 'card' : S.route && S.route.pick ? 'pick' : S.where ? 'where' : S.route ? 'route' : S.reach ? 'reach' : 'home';
+function draw() {
+  const v = view(), p = $('panel'), same = v === shown, top = same ? p.scrollTop : 0;
+  if (!same) stopPlay();
+  const held = same && document.activeElement && p.contains(document.activeElement) ? document.activeElement.dataset.do + '|' + (document.activeElement.dataset.v || '') : null;
+  shown = v;
+  document.body.className = [v === 'home' ? 'at-home' : '', v === 'reach' ? 'in-reach' : '', v === 'pick' ? 'picking' : '', v === 'where' ? 'in-where' : ''].join(' ').trim();
+  VIEWS[v](p);
+  if (same) p.scrollTop = top;
+  if (held) { const [d, x] = held.split('|'), b = [...p.querySelectorAll('[data-do]')].find(q => q.dataset.do === d && (q.dataset.v || '') === x); if (b) b.focus({ preventScroll: true }); }
+  $('top').innerHTML = v === 'reach'
+    ? '<button class="pill back" data-do="closeReach">' + icon('prev') + esc(L('Where I can go')) + '</button>'
+    : '<div class="pill brand"><img class="mark" src="icon.png" alt="" width="38" height="38"><div style="min-width:0"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></div></div><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
+  const more = v === 'home', me = v !== 'reach' && v !== 'nav';
+  $('tools').innerHTML = (more ? '<button class="round" data-do="areas" aria-label="' + esc(L('Areas')) + '">' + icon('map') + '</button>' : '') +
+    '<div class="zoom"><button data-do="zoom" data-v="1" aria-label="' + esc(L('Zoom in')) + '">' + icon('plus') + '</button><button data-do="zoom" data-v="-1" aria-label="' + esc(L('Zoom out')) + '">' + icon('minus') + '</button></div>' +
+    (more ? '<button class="round" data-do="myspot" aria-label="' + esc(L('My location')) + '">' + icon('here') + '</button>' : '');
+  $('ranges').hidden = !(v === 'reach' && !S.reach.message);
+  if (v === 'reach') $('ranges').innerHTML = [.5, 1, 2].map(m => '<button data-do="miles" data-v="' + m + '" aria-pressed="' + (S.reach.miles === m) + '">' + esc(LF('%@ mi', m === .5 ? '½' : m)) + '</button>').join('');
+  measure();
+  remember();
+}
+/** What the panel covers, so the map keeps things clear of it. */
+function measure() {
+  const p = $('panel'), r = p.getBoundingClientRect(), big = wide();
+  document.documentElement.style.setProperty('--ph', big ? '0px' : Math.max(0, innerHeight - r.top) + 'px');
+  if (!M) return;
+  M.setPad(big ? { top: 16, right: 70, bottom: 30, left: r.right + 6 } : { top: 66, right: 0, bottom: Math.min(innerHeight * .7, Math.max(0, innerHeight - r.top) + (shown === 'home' ? 42 : 0)), left: 0 });
+}
+/** The back button of a phone or browser closes what is open instead of leaving the map. */
+let pushed = false, skip = false;
+function remember() {
+  if (EMBED) return;
+  const deep = shown !== 'home';
+  if (deep && !pushed) { history.pushState({ map: 1 }, ''); pushed = true; } else if (!deep && pushed) { pushed = false; skip = true; history.back(); }
+}
+addEventListener('popstate', () => {
+  if (skip) { skip = false; return; }
+  if (!pushed) return;
+  pushed = false;
+  const open = document.querySelector('dialog[open]');
+  if (open) { open.close(); remember(); return; }
+  goBack();
+});
+function goBack() {
+  if (S.nav) DO.endNav(); else if (S.card) DO.closeCard(); else if (S.route && S.route.pick) DO.cancelPick(); else if (S.where) DO.closeWhere(); else if (S.route) DO.closeRoute(); else if (S.reach) DO.closeReach();
+}
+
+/* ---------- the first screen ---------- */
+const tabs = () => '<div class="tabs" role="radiogroup" aria-label="' + esc(L('My limits')) + '">' + CHAIRS.map(([id, short, name]) =>
+  '<button class="tab" role="radio" data-do="chair" data-v="' + id + '" aria-checked="' + (S.chair === id) + '" aria-label="' + esc(L(name)) + '">' + (id === 'custom' ? '' : chair(id === 'power')) +
+  '<span class="w"><span class="g" aria-hidden="true">' + esc(L(short)) + '</span><span>' + esc(L(short)) + '</span></span></button>').join('') + '</div>';
+VIEWS.home = p => {
+  const h = savedAs('house'), w = savedAs('work'), others = S.saved.filter(q => q !== h && q !== w);
+  const b = (q, name, ic, what) => '<button data-do="' + (q ? 'goSaved' : 'addPlace') + '" data-v="' + (q ? S.saved.indexOf(q) : what) + '"' + (q ? ' aria-label="' + esc(LF('Route to %@', q.name)) + '"' : '') + '>' + icon(ic) + '<span>' + esc(q ? q.name : name) + '</span></button>';
+  p.className = 'home';
+  p.innerHTML = '<svg class="hill" id="hill" aria-hidden="true"></svg>' + tabs() +
+    '<button class="whereto" data-do="where" aria-label="' + esc(L('Where to? Search for a destination')) + '">' + icon('search') + '<span>' + esc(L('Where to?')) + '</span><span class="go">' + icon('right') + '</span></button>' +
+    '<div class="short' + (others.length ? '' : ' even') + '">' + [b(h, L('Home'), 'house', 'house'), b(w, L('Work'), 'work', 'work'), ...others.map(q => b(q, q.name, PATHS[q.icon] ? q.icon : 'star')), b(null, L('Add'), 'plus', 'any')].join('<i></i>') + '</div>' +
+    '<p class="sr">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p>';
+  hill();
+};
+/** The hill: level on the left, then steeper and steeper, reaching the person's limit near the right edge, in the map's colors. */
+function hill() {
+  const svg = $('hill'); if (!svg) return;
+  const w = $('panel').clientWidth, h = $('panel').clientHeight, big = wide(), A = 80, flat = 24, top = Math.max(flat + 1, w - 84), steep = .183 * Math.min(1, 420 / w), seat = w * .385;
+  const rise = x => { const d = Math.max(0, x - flat); return d * d / 2 / (top - flat) * steep; }, y = x => A - rise(x);
+  const line = (a, b) => Array.from({ length: 41 }, (_, i) => { const x = a + (b - a) * i / 40; return x.toFixed(1) + ' ' + y(x).toFixed(1); }).join('L');
+  const ramp = new RAMP.Ramp(S.up / 100), stops = Array.from({ length: 21 }, (_, i) => '<stop offset="' + ((flat + (top - flat) * i / 20) / w).toFixed(4) + '" stop-color="' + ramp.color(i / 20 * S.up / 100) + '"/>').join('');
+  const R = 28, base = A + h, ground = big ? 'M0 ' + y(0) + 'L' + line(0, w) + 'L' + w + ' ' + (base - R) + 'Q' + w + ' ' + base + ' ' + (w - R) + ' ' + base + 'L' + R + ' ' + base + 'Q0 ' + base + ' 0 ' + (base - R) + 'Z' : 'M' + line(0, w) + 'L' + w + ' ' + (base + 40) + 'L0 ' + (base + 40) + 'Z';
+  const label = LF('max %@', '↑' + limit(S.up) + ' ↓' + limit(S.down));
+  svg.setAttribute('viewBox', '0 0 ' + w + ' ' + base);
+  svg.innerHTML = '<defs><linearGradient id="hg" gradientUnits="userSpaceOnUse" x1="0" x2="' + w + '">' + stops + '</linearGradient><linearGradient id="hf" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient>' +
+    (big ? '<filter id="hs" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#14263a" flood-opacity=".2"/></filter><clipPath id="hc"><path d="' + ground.replace('M0 ' + y(0), 'M0 0L0 ' + y(0)) + '"/><rect width="' + w + '" height="' + (A + 3) + '"/></clipPath>' : '') + '</defs>' +
+    (big ? '' : '<rect width="' + w + '" height="' + A + '" fill="url(#hf)"/>') + '<path class="ground" d="' + ground + '" fill="#fff"' + (big ? ' filter="url(#hs)"' : '') + '/>' +
+    '<g fill="none"' + (big ? ' clip-path="url(#hc)"' : '') + '><path d="M' + line(0, w) + '" stroke="#fff" stroke-width="11"/><path d="M' + line(top + 7, w + 2) + '" stroke="' + RAMP.OVER + '" stroke-width="4" stroke-dasharray="8 6"/><path d="M' + line(-4, top) + '" stroke="url(#hg)" stroke-width="5" stroke-linecap="round"/></g>' +
+    '<circle cx="' + top + '" cy="' + y(top) + '" r="4.5" fill="#fff" stroke="' + RAMP.OVER + '" stroke-width="3"/>' +
+    '<text x="' + (w - 18) + '" y="' + (y(top) + 28) + '" text-anchor="end" font-size="13.5" font-weight="600" fill="#506274">' + esc(label) + '</text>' +
+    '<g id="roller"><g transform="scale(' + 38 / 116 + ') translate(-60 -116)"><path d="' + rings(S.chair === 'power' ? 'powerBack' : 'manualBack') + '" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/><path d="' + rings(S.chair === 'power' ? 'powerRings' : 'manualRings') + '" fill="' + NAVY + '" fill-rule="evenodd"/></g></g>';
+  const put = x => { const g = $('roller'); if (g) g.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + (y(x) - 2.5).toFixed(1) + ') rotate(' + (-Math.atan(Math.max(0, x - flat) / (top - flat) * steep) * 180 / Math.PI).toFixed(2) + ')'); };
+  if (S.rolled || still()) { put(seat); S.rolled = true; return; }
+  S.rolled = true;
+  const t0 = performance.now(), T = 1600, ease = t => 1 - Math.pow(1 - t, 3.2);
+  put(-40);
+  (function step(t) { const k = Math.min(1, (t - t0) / T); put(-40 + (seat + 40) * ease(Math.max(0, k))); if (k < 1 && $('roller')) requestAnimationFrame(step); })(t0);
+}
+
+/* ---------- where to? ---------- */
+const KIND = { bank: 'Bank', center: 'Shopping center', food: 'Food and drink', health: 'Health', other: 'Place', park: 'Park', school: 'School', shop: 'Shop or service', area: 'Area', street: 'Street' };
+const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : ''));
+const item = (d, v, ic, title, more, cls) => '<button class="item" data-do="' + d + '" data-v="' + esc(v) + '">' + (ic ? '<span class="disc' + (cls ? ' ' + cls : '') + '">' + ic + '</span>' : '') + '<span class="grow"><b>' + esc(title) + '</b>' + (more ? '<small' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(more) + '</small>' : '') + '</span></button>';
+const savedIcon = p => solid(FILLED[p.icon] ? p.icon : 'star');
+VIEWS.where = p => {
+  const w = S.where, typing = w.editing || w.text;
+  p.className = 'where' + (typing ? ' open' : '');
+  if (!$('w-ends') || p.dataset.lang !== LANG) {
+    p.dataset.lang = LANG;
+    p.innerHTML = '<div class="stack" style="flex:1;min-height:0"><div class="head"><h2>' + esc(L('Where to?')) + '</h2><button class="x big" data-do="closeWhere" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div><div class="ends" id="w-ends"></div><div class="small quiet" id="w-note" role="status"></div><div id="w-more" class="stack" style="flex:1;min-height:0"></div></div>';
+  }
+  const ends = $('w-ends'), mode = w.editing ? 'start' : 'end';
+  if (ends.dataset.mode !== mode) {
+    ends.dataset.mode = mode;
+    ends.innerHTML = '<label class="end">' + '<span class="dot"></span><span class="grow"><small>' + esc(L('Start')) + '</small>' + (w.editing ? '<input id="w-start" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L('Address or place')) + '">' : '<b id="w-from"></b>') + '</span><button class="link" data-do="' + (w.editing ? 'keepStart' : 'editStart') + '">' + esc(L(w.editing ? 'Cancel' : 'Change')) + '</button></label>' +
+      '<label class="end"><span class="dot b"></span><span class="grow"><small>' + esc(L('Destination')) + '</small><input id="w-end" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L('Address or place')) + '"></span><button class="clear" data-do="clearEnd" id="w-clear" aria-label="' + esc(L('Clear the search')) + '">' + icon('x') + '</button></label>';
+    $('w-end').value = w.text;
+    if (!w.editing) ends.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button')) DO.editStart(); });
+  }
+  if (!w.editing) { const b = $('w-from'); b.textContent = w.start ? w.start.name : L(blocked ? 'Choose a start' : 'My location'); b.className = !w.start && blocked ? 'quiet' : ''; }
+  $('w-clear').hidden = !w.text || w.editing;
+  $('w-note').textContent = w.message || ''; $('w-note').hidden = !w.message;
+  const more = $('w-more');
+  if (!typing) {
+    const h = savedAs('house'), k = savedAs('work');
+    more.innerHTML = '<div class="chips"><button data-do="chip" data-v="house">' + icon('house') + esc(h ? h.name : L('Home')) + '</button><button data-do="chip" data-v="work">' + icon('work') + esc(k ? k.name : L('Work')) + '</button><button data-do="pickOnMap">' + icon('tap') + esc(L('On map')) + '</button></div>' +
+      '<button class="reach" data-do="reach" style="margin-top:6px">' + icon('map') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button><button class="link" data-do="example" style="justify-content:center">' + esc(L('Try an example route')) + '</button>';
+  } else {
+    const q = (w.editing ? w.startText : w.text).trim().toLowerCase(), kept = S.saved.filter(s => !q || s.name.toLowerCase().includes(q));
+    more.innerHTML = '<div class="list" id="w-list">' + (w.editing ? item('startHere', '', solid('here'), L('My location')) : '') + (kept.length ? '<h3>' + esc(L('Saved')) + '</h3>' + kept.map(s => item('pickSaved', S.saved.indexOf(s), savedIcon(s), s.name)).join('') : '') +
+      (w.hits && w.hits.length ? '<h3>' + esc(L('On this map')) + '</h3>' + w.hits.map((h, i) => item('pickHit', i, '', h.title, describe(h))).join('') : q && w.hits ? '<p class="note">' + esc(L('Nothing found on this map. Try an address, a street or the name of a place.')) + '</p>' : q ? '<p class="note row"><span class="spin"></span>' + esc(L('Looking around...')) + '</p>' : '') + '</div>';
+  }
+};
+let looking = 0;
+async function look(text, near) {
+  const w = S.where, n = ++looking;
+  if (!text.trim()) { w.hits = []; draw(); return; }
+  const slow = setTimeout(() => { if (n === looking) { w.hits = null; draw(); } }, 250);
+  const c = M.middle(), spot = near || (fix && Math.abs(fix.lat - 33.7) < .6 ? fix : { lat: c.lat, lon: c.lng });
+  try { const hits = await finder.ask('search', { text, near: { lat: spot.lat, lon: spot.lon }, limit: 25 }); if (n !== looking || S.where !== w) return; w.hits = hits; draw(); } catch (e) { if (n === looking) toast(L('The map data could not be loaded. Check your connection and try again.')); } finally { clearTimeout(slow); }
+}
+document.addEventListener('input', e => {
+  const t = e.target, w = S.where;
+  if (t.id === 'w-end') { w.text = t.value; look(t.value, w.start); } else if (t.id === 'w-start') { w.startText = t.value; look(t.value); }
+  else if (t.dataset.limit) { slide(t); } else if (t.id === 'p-q') pickerLook(t.value); else if (t.id === 'a-q') areaList(t.value);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.target.id === 'w-end' || e.target.id === 'w-start' || e.target.id === 'p-q')) { const f = (e.target.id === 'p-q' ? $('sheet') : $('panel')).querySelector('.list .item[data-do^=pick]'); e.preventDefault(); if (f) f.click(); }
+  else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) $('menu').hidden = true; else goBack(); }
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.getAttribute('role') === 'radio') { const all_ = [...e.target.parentElement.children], i = (all_.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : all_.length - 1)) % all_.length; e.preventDefault(); all_[i].focus(); }
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.id === 'graph' && S.route && S.route.r) { e.preventDefault(); scrub(Math.max(0, Math.min(S.route.r.at.length - 1, (S.route.scrub === null ? 0 : S.route.scrub) + (e.key === 'ArrowRight' ? 3 : -3)))); }
+});
+document.addEventListener('focusin', e => { if (e.target.id === 'w-end' && S.where && S.where.editing) DO.keepStart(); });
+
+/* ---------- the route ---------- */
+const newRoute = o => Object.assign({ from: null, to: null, busy: false, locating: false, status: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
+const endLine = (name, b) => '<div class="line"><span class="dot' + (b ? ' b' : '') + '"></span><span>' + esc(name) + '</span></div>';
+const minutes = m => Math.max(1, Math.round(m / 60));
+VIEWS.pick = p => {
+  p.className = 'card';
+  p.innerHTML = '<div class="row" style="gap:12px"><span style="color:var(--navy)">' + icon('tap') + '</span><b class="grow" style="font-weight:600">' + esc(L(S.route.pick === 'from' ? 'Tap the map to choose a start.' : 'Tap the map to choose a destination.')) + '</b><button class="link" data-do="cancelPick">' + esc(L('Cancel')) + '</button></div>';
+};
+VIEWS.route = p => {
+  const R = S.route, r = R.r, inputs = R.editing || (!r && !R.busy), from = R.from ? R.from.name : R.locating ? L('My location') : null;
+  p.className = R.only ? '' : 'scrolls' + (inputs && r ? ' more' : '');
+  if (R.only && r) { p.innerHTML = graphHTML(r, true); graph(); return; }
+  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>&nbsp;·&nbsp; ' + esc(LF('about %ld min', minutes(r.meters))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
+  if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
+  if (r && R.editing) h += '<button class="link" data-do="fold" style="padding:0 6px">' + esc(L('Done')) + '</button>';
+  h += '<button class="x" data-do="closeRoute" aria-label="' + esc(L('Close route')) + '">' + icon('x') + '</button></div>';
+  if (!inputs && from && R.to) h += '<div class="row"><div class="grow" style="display:grid;gap:4px" aria-label="' + esc(LF('%@ to %@', from, R.to.name)) + '">' + endLine(from) + endLine(R.to.name, true) + '</div><button class="link" data-do="editRoute">' + esc(L('Change')) + '</button></div>';
+  if (inputs) {
+    const end = (k, name, what, none) => '<button class="end" data-do="pickEnd" data-v="' + k + '"><span class="dot' + (k === 'to' ? ' b' : '') + '"></span><span class="grow"><small>' + esc(L(what)) + '</small><b' + (name ? '' : ' class="quiet"') + '>' + esc(name || L(none)) + '</b></span></button>';
+    h += '<div class="setup"><div class="ends">' + end('from', from, 'Start', 'Choose a start') + end('to', R.to && R.to.name, 'Destination', 'Choose a destination') + '</div><button class="x" data-do="swap" aria-label="' + esc(L('Swap start and destination')) + '">' + icon('swap') + '</button></div>' + tabs() +
+      (S.chair === 'custom' ? sliders() : '<p class="small quiet">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p>') +
+      '<label class="switch"><span>' + esc(L('Avoid streets without a mapped sidewalk')) + '</span><input type="checkbox" role="switch" id="avoid"' + (S.avoid ? ' checked' : '') + '></label><hr>';
+  }
+  if (R.busy) h += '<div class="row" style="min-height:44px" role="status"><span class="spin"></span>' + esc(R.status) + '</div>';
+  else if (r) {
+    if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min at 2.2 mph', minutes(r.meters))) + '</span></p>';
+    h += '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
+    if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
+    h += graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
+  } else {
+    h += '<p class="small quiet" role="status">' + esc(R.status) + '</p>';
+    if (!R.from && !R.to) h += '<button class="link" data-do="example">' + esc(L('Try an example route')) + '</button>';
+  }
+  p.innerHTML = h + '</div>';
+  if (r && !R.busy) graph();
+};
+const sliders = () => [['up', 'Uphill'], ['down', 'Downhill']].map(([k, name]) => '<label class="slide"><span>' + esc(L(name)) + '</span><input type="range" min="4" max="15" step=".5" data-limit="' + k + '" value="' + S[k] + '" style="--at:' + ((S[k] - 4) / 11 * 100) + '%"><output>' + S[k].toFixed(1) + '%</output></label>').join('');
+function curbText(c) {
+  const parts = [[c.ramps, '%ld with curb ramps'], [c.raised, '%ld with a raised curb'], [c.rolled, '%ld with a rolled curb'], [c.likely, '%ld with ramps likely (walk signals)'], [c.unknown, '%ld not recorded']].filter(x => x[0]).map(x => LF(x[1], x[0]));
+  return parts.length ? LF('Curbs: %@', parts.join(', ')) : '';
+}
+function summary(r) {
+  const stat = (v, k) => '<div><b>' + esc(v) + '</b><span>' + esc(L(k)) + '</span></div>', from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:12.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
+  let h = '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(distance(r.climb, true), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
+  if (curbs) h += line(curbs, r.curbs.raised > 0);
+  if (r.steepSpots === 1) h += line(LF(r.steepestSpotUp ? 'Passes a short steep spot over your limit (%@ uphill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.' : 'Passes a short steep spot over your limit (%@ downhill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.', percent(r.steepestSpot)), true);
+  else if (r.steepSpots) h += line(LF('Passes %ld short steep spots over your limit (up to %@ across about 10 ft). They may be curb ramps or driveway dips. Check them in person.', r.steepSpots, percent(r.steepestSpot)), true);
+  if (r.unmarked) h += line(r.unmarked === 1 ? L('Crosses once where OpenStreetMap has no crossing mapped. It was added where the sidewalks meet at an intersection, so check that you can cross there.') : LF('Crosses %ld times where OpenStreetMap has no crossing mapped. These were added where the sidewalks meet at an intersection, so check that you can cross there.', r.unmarked), true);
+  if (model >= 1) h += line(LF('Slopes on this route: %ld%% from lidar points, %ld%% from the 1 m elevation model, which is less detailed.', 100 - model, model));
+  return h;
+}
+const PROBLEM = {
+  startOutside: 'The start is outside the map area. This map covers 34 cities in Orange County, California.', endOutside: 'The destination is outside the map area. This map covers 34 cities in Orange County, California.', outside: 'That place is outside the 34 cities on this map.',
+  far: 'These places are too far apart for one route. Try a trip of about 10 miles or less.', startNoPath: 'There is no mapped path within 400 m of the start.', endNoPath: 'There is no mapped path within 400 m of the destination.', same: 'The start and destination are the same spot.', none: 'No path connects these places on this map.'
+};
+let asked = 0;
+async function find(o) {
+  const R = S.route; if (!R) return;
+  const n = ++asked;
+  M.showEnds(R.from, R.to);
+  stopPlay(); R.scrub = null; R.only = false; M.showDot(null);
+  if (!R.from || !R.to) {
+    R.r = null; R.busy = R.locating; R.status = R.locating ? L('Finding your location...') : L((R.pick || (R.from ? 'to' : 'from')) === 'from' ? 'Tap the map or search to choose a start.' : 'Tap the map or search to choose a destination.');
+    M.showRoute(null); draw(); return;
+  }
+  R.busy = true; R.status = L('Finding a route...'); draw();
+  let got_;
+  try { got_ = await finder.ask('route', { from: R.from, to: R.to, up: S.up, down: S.down, avoidStreets: S.avoid }); } catch (e) { got_ = { failed: true }; }
+  if (n !== asked || S.route !== R) return;
+  const r = got_.route || null;
+  R.busy = false; R.r = r;
+  if (r) {
+    r.words = stepWords(r, R.to.name); R.editing = R.editing && !!(o && o.stay);          // folded again, unless a slider is being moved
+    const worst = percent(Math.max(r.up, r.down));
+    R.status = r.kind === 'within' ? L('Every stretch stays within your limits.') : r.kind === 'nearby' ? L('No route stays within your limits right at these spots. This one starts or ends a short way off; the dashed part is steeper.')
+      : r.steepPieces === 1 ? LF('No route stays within your limits. This is the gentlest one: 1 short stretch is steeper, up to %@.', worst) : LF('No route stays within your limits. This is the gentlest one: %ld short stretches are steeper, up to %@.', r.steepPieces, worst);
+  } else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem] || PROBLEM.none);
+  M.showRoute(r, S.up, S.down);
+  draw();
+  if (S.nav && r) nav.replace(r); else if (r) M.fitRoute(); else if (R.from && R.to) M.fit([Math.min(R.from.lon, R.to.lon), Math.min(R.from.lat, R.to.lat), Math.max(R.from.lon, R.to.lon), Math.max(R.from.lat, R.to.lat)], { more: 60, maxZoom: 15 });
+}
+/** With a destination and no start yet, start from the person's spot when it is on the map. Otherwise the route panel asks for a start. */
+async function startFromHere() {
+  const R = S.route; if (!R || !R.to || R.from) return;
+  if (blocked) { find(); return; }
+  R.locating = true; find();
+  let p = null, why = '';
+  try { p = await here(); } catch (e) { why = String(e); }
+  if (S.route !== R || R.from) return;
+  R.locating = false;
+  if (p) { R.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find(); } else { await find(); R.status = why; draw(); }
+}
+function plan(from, to) { S.where = null; S.card = null; M.showMark(null); S.route = newRoute({ from, to }); if (S.reach) M.showReach(null); if (from && to) find(); else startFromHere(); }
+
+/* the words of the steps, from the structured ones the engine sends */
+const TURN = { 0: ['Continue', 'up'], 1: ['Bear right', 'bearR'], '-1': ['Bear left', 'bearL'], 2: ['Turn right', 'turnR'], '-2': ['Turn left', 'turnL'], 3: ['Turn around', 'around'] };
+const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+function stepWords(r, to) {
+  return r.steps.map((s, id) => {
+    if (s.arrive) return { id, icon: 'flag', text: LF('Arrive at %@', to), detail: '', at: s.at, warn: false };
+    const [turn, arrow] = TURN[s.turn], head = LF('Head %@', L(COMPASS[s.head])), along = s.name ? LF(' along %@', s.name) : '', way = L(s.kind === 2 ? 'the path' : s.kind === 3 ? 'the walking and bike path' : 'the sidewalk');
+    let text, ic = s.first ? 'chair' : arrow;
+    if (s.cat === 1) { text = s.name ? LF('Cross %@', s.name) : L('Cross the street'); ic = 'cross'; }
+    else if (s.cat === 0) text = s.first ? LF('%@ on %@%@', head, way, along) : s.turn ? LF('%@ onto %@%@', L(turn), way, along) : LF('Continue on %@%@', way, along);
+    else if (s.cat === 2) text = LF('%@ along %@ (no sidewalk mapped)', s.first ? head : L(turn), s.name || L('the street'));
+    else text = LF('%@ through the driveway or parking aisle', s.first ? head : L(turn));
+    const worst = Math.max(s.up, s.down); let detail = distance(s.meters), raised = false;
+    if (worst >= .02) detail += ' · ' + LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
+    if (s.cat === 1) { raised = s.curb === 4; detail += ' · ' + L(raised ? 'raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'curb ramp recorded' : s.curb === 6 ? 'curb ramp likely, not confirmed' : 'curb not recorded'); }
+    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised };
+  });
+}
+const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);
+
+/* the height graph: where the climbs and the steep stretches are, never drawn more than 5 times steeper than the ground */
+const graphHTML = (r, playing) => '<div><div class="graphbar"><span id="g-say"></span><button class="btn main s" data-do="play" aria-label="' + esc(L(S.route.playing ? 'Pause the route preview' : 'Play the route from start to end')) + '">' + solid(S.route.playing ? 'pause' : 'play') + esc(L(S.route.playing ? 'Pause' : 'Play')) + '</button>' +
+  (playing ? '<button class="btn s" data-do="showAll" aria-label="' + esc(L('Show route details')) + '">' + icon('up') + '</button>' : '<button class="btn s" data-do="tall">' + icon(S.route.tall ? 'shrink' : 'updown') + esc(L(S.route.tall ? 'Real scale' : 'Stretch height')) + '</button>') + '</div>' +
+  '<canvas class="graph" id="graph" tabindex="0" role="img"></canvas><div class="axis"><span>' + esc(L('Start')) + '</span><span>' + esc(distance(r.at[r.at.length - 1])) + '</span></div></div>';
+function graph() {
+  const c = $('graph'), R = S.route; if (!c || !R || !R.r) return;
+  const r = R.r, n = r.at.length, dpr = Math.min(3, devicePixelRatio || 1), W_ = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'), ramp = new RAMP.RouteRamp(S.up / 100, S.down / 100);
+  if (!W_) return;
+  c.width = W_ * dpr; c.height = H * dpr; g.scale(dpr, dpr);
+  const total = Math.max(1, r.at[n - 1]), left = 52, strip = 6, w = Math.max(1, W_ - left), h = H - strip - 5;
+  let low = Infinity, high = -Infinity; for (const v of r.height) { if (v < low) low = v; if (v > high) high = v; }
+  const span = R.tall ? Math.max(1.5, high - low) : Math.max(3, high - low, total * (h / w) / 5), bottom = low - (span - (high - low)) / 2, X = i => left + w * r.at[i] / total, Y = v => h * (1 - (v - bottom) / span), lowFt = Math.round(low * 3.28084), highFt = Math.round(high * 3.28084);
+  g.fillStyle = 'rgba(120,130,140,.14)'; g.beginPath(); g.moveTo(left, h); for (let i = 0; i < n; i++) g.lineTo(X(i), Y(r.height[i])); g.lineTo(left + w, h); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(120,130,140,.45)'; g.lineWidth = .5; g.setLineDash([3, 3]); for (const v of highFt === lowFt ? [high] : [high, low]) { g.beginPath(); g.moveTo(left, Y(v)); g.lineTo(left + w, Y(v)); g.stroke(); } g.setLineDash([]);
+  g.fillStyle = '#506274'; g.font = '11.5px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'right';
+  if (highFt === lowFt) { g.textBaseline = 'middle'; g.fillText(LF('%ld ft', highFt), left - 6, Y(high)); } else { g.textBaseline = 'bottom'; g.fillText(LF('%ld ft', highFt), left - 6, Math.max(Y(high), 14)); g.textBaseline = 'top'; g.fillText(LF('%ld ft', lowFt), left - 6, Math.min(Y(low), h - 13)); }
+  g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; const steepOnes = [];
+  for (let j = 1, from = 1; j < n; j++) {
+    const b = ramp.bin(r.slope[j]); if (j < n - 1 && ramp.bin(r.slope[j + 1]) === b) continue;
+    g.strokeStyle = ramp.color(r.slope[j]); g.beginPath(); g.moveTo(X(from - 1), Y(r.height[from - 1])); for (let i = from; i <= j; i++) g.lineTo(X(i), Y(r.height[i])); g.stroke();
+    const steep = Math.abs(r.slope[j]) >= .05, x0 = X(from - 1), x1 = X(j), k = Math.max(x1 - x0, steep ? 3 : .75), box = [steep ? (x0 + x1 - k) / 2 : x0, H - strip, k, strip, g.strokeStyle];
+    if (steep) steepOnes.push(box); else { g.fillStyle = box[4]; g.fillRect(box[0], box[1], box[2] + .4, box[3]); }
+    from = j + 1;
+  }
+  for (const b of steepOnes) { g.fillStyle = b[4]; g.fillRect(b[0], b[1], b[2], b[3]); }
+  const say = $('g-say');
+  if (R.scrub !== null) {
+    const i = R.scrub, x = X(i); g.strokeStyle = '#203f8c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.beginPath(); g.arc(x, Y(r.height[i]), 5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.stroke();
+    const s = r.slope[i]; say.className = 'on'; say.textContent = distance(r.at[i]) + ' · ' + LF('%ld ft', Math.round(r.height[i] * 3.28084)) + ' · ' + (Math.abs(s) < .005 ? L('level') : LF(s > 0 ? '%@ uphill' : '%@ downhill', percent(Math.abs(s))));
+  } else { say.className = ''; say.textContent = L('Drag the graph, or press Play'); if (say.scrollWidth > say.clientWidth) say.textContent = ''; }      // the hint when there is room for all of it
+  c.setAttribute('aria-label', LF('Height along the route, between %ld and %ld feet', lowFt, highFt));
+}
+const indexAt = (r, m) => { let a = 0, b = r.at.length - 1; while (b - a > 1) { const k = (a + b) >> 1; if (r.at[k] < m) a = k; else b = k; } return m - r.at[a] < r.at[b] - m ? a : b; };
+function scrub(i, follow) {
+  const R = S.route; if (!R || !R.r) return;
+  R.scrub = i; graph(); M.showDot(R.r.line[i]);
+  const [x, y] = R.r.line[i];
+  if (!follow && !M.visible(x, y)) M.go(x, y, { duration: 300 });
+}
+{ let on = false;
+  const move = e => { const c = $('graph'), r = S.route.r, b = c.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - b.left - 52) / Math.max(1, b.width - 52))); if (S.route.playing) stopPlay(true); scrub(indexAt(r, f * r.at[r.at.length - 1])); };
+  document.addEventListener('pointerdown', e => { if (e.target.id !== 'graph') return; on = true; e.target.setPointerCapture(e.pointerId); move(e); });
+  document.addEventListener('pointermove', e => { if (on && $('graph')) move(e); });
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { on = false; });
+}
+/* Play: the spot travels from start to destination in 15 to 45 seconds and the map follows it */
+let player = 0;
+function stopPlay(redraw) { if (player) cancelAnimationFrame(player); player = 0; if (S.route && S.route.playing) { S.route.playing = false; if (redraw) draw(); } }
+function startPlay() {
+  const R = S.route, r = R.r, total = r.at[r.at.length - 1], speed = total / Math.min(45, Math.max(15, total / 120));
+  stopPlay(); R.scrub = 0; R.only = !wide(); R.playing = true; draw();
+  M.showDot(r.line[0]); M.go(r.line[0][0], r.line[0][1], { zoom: 15.6, duration: 700 });
+  let last = 0, m = 0, moved = 0;
+  const step = t => {
+    if (!R.playing || S.route !== R) return;
+    if (!last) last = t + 700;                 // a moment at the start while the map flies there
+    if (t > last) { m += speed * Math.min(.1, (t - last) / 1000); last = t; }
+    if (m >= total) { stopPlay(); R.only = false; R.scrub = r.at.length - 1; draw(); M.showDot(r.line[r.line.length - 1]); M.fitRoute(); return; }
+    const i = indexAt(r, m);
+    if (i !== R.scrub) scrub(i, true);
+    if (m > 0 && t - moved > 90) { moved = t; M.go(r.line[i][0], r.line[i][1], { zoom: 15.6, duration: 120, linear: true }); }
+    player = requestAnimationFrame(step);
+  };
+  player = requestAnimationFrame(step);
+}
+
+/* ---------- the limits ---------- */
+let slid = 0;
+function slide(t) {
+  const k = t.dataset.limit; S[k] = +t.value; t.style.setProperty('--at', (S[k] - 4) / 11 * 100 + '%'); t.parentElement.querySelector('output').textContent = S[k].toFixed(1) + '%';
+  keep.set(k === 'up' ? 'iam-up' : 'iam-down', S[k]);
+  clearTimeout(slid); slid = setTimeout(limitsChanged, 350);
+}
+function limitsChanged() { M.setLimit(S.up / 100); if (S.route && !S.nav) find({ stay: S.chair === 'custom' }); else if (S.reach) reach(); if (view() === 'home') draw(); }
+
+/* ---------- where I can go ---------- */
+const REACH = [['food', 'Food', 'food'], ['shop', 'Shops', 'shop'], ['park', 'Parks', 'park'], ['health', 'Health', 'health']];
+VIEWS.reach = p => {
+  const R = S.reach, of = k => R.places.filter(q => q.kind === k);
+  p.className = '';
+  if (R.message) { p.innerHTML = '<p style="font-size:15px;padding-top:4px" role="status">' + esc(R.message) + '</p><button class="link" data-do="reachStart">' + esc(L('Choose a start')) + '</button>'; return; }
+  p.innerHTML = '<div style="display:grid;gap:14px;padding-top:4px"><button class="count" data-do="places" data-v=""' + (R.busy || !R.places.length ? ' disabled' : '') + '><b role="status">' + esc(R.busy ? L('Looking around...') : R.places.length === 1 ? L('1 place I can reach') : LF('%ld places I can reach', R.places.length)) + (R.busy ? '<i class="spin"></i>' : R.places.length ? icon('next') : '') + '</b><span>' + esc(LF('There and back from here, max slope %@', limit(R.limit * 100))) + '</span></button>' +
+    '<div class="tiles">' + REACH.map(([k, name, ic]) => '<button class="tile" data-do="places" data-v="' + k + '"' + (R.busy || !of(k).length ? ' disabled' : '') + '>' + icon(ic) + '<span>' + esc(L(name)) + (R.busy ? '' : ' ' + of(k).length) + '</span></button>').join('') + '</div></div>';
+};
+let reached = 0;
+async function reach() {
+  const R = S.reach; if (!R || !R.start) return;
+  const n = ++reached;
+  R.limit = Math.min(S.up, S.down) / 100; R.busy = true; R.message = ''; draw();   // there and back, so the smaller of the two limits counts both ways
+  let a;
+  try { a = await finder.ask('reach', { lat: R.start.lat, lon: R.start.lon, miles: R.miles, limit: R.limit, avoidStreets: S.avoid }); } catch (e) { a = { failed: true }; }
+  if (n !== reached || S.reach !== R) return;
+  R.busy = false;
+  if (a.outer) { R.area = a; R.places = a.places; } else { R.places = []; R.area = null; R.message = a.failed ? L('The map data could not be loaded. Check your connection and try again.') : a.problem === 'outside' ? L(PROBLEM.startOutside) : L(PROBLEM.startNoPath); }
+  draw(); M.showReach(R.area); M.showPerson(R.area ? R.start : null, S.chair === 'power');
+  if (R.area && M.reachBox) M.fit(M.reachBox, { more: 18 });
+}
+async function openReach(start) {
+  S.where = null; S.card = null; S.route = null; M.showRoute(null); M.showEnds(); M.showMark(null);
+  const R = S.reach = { start, miles: 1, busy: true, message: '', area: null, places: [], limit: Math.min(S.up, S.down) / 100 };
+  draw();
+  if (!start) { try { const p = await here(); if (S.reach !== R) return; R.start = { name: L('My location'), lat: p.lat, lon: p.lon }; } catch (e) { if (S.reach !== R) return; R.busy = false; R.message = String(e); draw(); return; } }
+  reach();
+}
+
+/* ---------- the cards ---------- */
+const PIECES = ['Sidewalk', 'Crossing', 'Path', 'Shared walking and bike path', 'Street, sidewalk not mapped', 'Driveway, parking aisle or complex road', 'Short connection', 'kind.steps', 'Street with no sidewalk', 'Street beside a mapped sidewalk'];
+const CLASS = [['Level', 'under 2%', 'within the ADA limit for a level landing'], ['Gentle', '2 to 5%', 'easy for a few steps, tiring over a long stretch'], ['Moderate', '5 to 8.3%', 'counts as a ramp under ADA'], ['Steep', '8.3 to 12.5%', 'steeper than the 1:12 ramp limit'], ['Very steep', 'over 12.5%', 'hard for most wheelchair users']];
+const SOURCE = ['2023 lidar points', '2018 lidar points', 'the 2023 1 m elevation model', 'the 2018 1 m elevation model'];
+const TOWARD = ['east', 'northeast', 'north', 'northwest', 'west', 'southwest', 'south', 'southeast'];
+const CURB_NAME = { 1: 'Curb ramp (lowered curb)', 2: 'Flush curb, level with the street', 3: 'No curb', 4: 'Raised curb, no ramp', 5: 'Rolled curb', 6: 'Curb ramp likely, not confirmed' };
+const CROSS_NAME = { 1: 'With walk signals', 2: 'Marked crosswalk', 3: 'Marked, no signal', 4: 'No markings' };
+const CLIMBS = COMPASS.map(c => 'Goes up toward the ' + c);
+function mail(lat, lon, details) {
+  const spot = lat.toFixed(5) + ', ' + lon.toFixed(5), body = L('What did you find here? (For example: the slope looks wrong, no curb ramp, a blocked sidewalk.)') + '\n\n\n---\nSpot: ' + spot + '\nhttps://maps.apple.com/?ll=' + lat.toFixed(6) + ',' + lon.toFixed(6) + (details ? '\n' + details : '');
+  return 'mailto:' + MAIL + '?subject=' + encodeURIComponent('OC Access Map: problem at ' + spot) + '&body=' + encodeURIComponent(body);
+}
+const report = (c, details) => '<a class="link small" style="min-height:32px;font-size:13.5px" href="' + esc(mail(c.lat, c.lon, details)) + '"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + icon('mail') + esc(L('Report a problem here')) + '</a>';
+const closer = '<button class="x" data-do="closeCard" aria-label="Close">' + icon('x') + '</button>';
+VIEWS.card = p => {
+  const c = S.card, spotButtons = '<div class="pair" style="margin-top:4px"><button class="btn m wide" style="min-height:42px;font-size:14px" data-do="spotFrom">' + esc(L('Route from here')) + '</button><button class="btn m wide" style="min-height:42px;font-size:14px" data-do="spotTo">' + esc(L('Route to here')) + '</button></div>';
+  p.className = 'card';
+  let h = '<div class="info">';
+  if (c.what === 'piece') {
+    const s = Math.abs(c.slope), k = s < .02 ? 0 : s < .05 ? 1 : s < .0833 ? 2 : s < .125 ? 3 : 4, color = c.kind === 7 ? RAMP.STEPS : new RAMP.Ramp(S.up / 100).color(c.slope), pct = (s * 100 < 10 ? (s * 100).toFixed(1) : (s * 100).toFixed(0)) + '%', feet = Math.round(c.meters * 3.28084), range = L(CLASS[k][1]) + ': ' + L(CLASS[k][2]);
+    h += '<div class="row"><span class="pct">' + pct + '</span><span class="badge" style="background:' + color + ';color:' + (k === 0 || k >= 3 || s > S.up / 100 ? '#fff' : '#000') + '">' + esc(L(CLASS[k][0])) + '</span><span class="grow"></span>' + closer + '</div>' +
+      (s > S.up / 100 + 1e-9 && c.kind !== 7 ? '<p class="over">' + esc(LF('Over your limit of %@', limit(S.up))) + '</p>' : '') + '<p>' + esc(L(PIECES[c.kind] || 'Path') + (c.toward === null ? '' : LF(', uphill toward the %@', L(TOWARD[c.toward])))) + '</p><p class="small quiet">' + esc(range.charAt(0).toUpperCase() + range.slice(1)) + '</p>' +
+      '<p class="small quiet">' + esc(LF('%ld ft long. Slope from %@.', feet, SOURCE[c.source] ? L(SOURCE[c.source]) : 'lidar')) + '</p><p class="tiny quiet">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>' +
+      report(c, 'The map says: ' + (s * 100).toFixed(1) + '%, ' + PIECES[c.kind] + ', ' + feet + ' ft long, slope from ' + (SOURCE[c.source] || 'lidar') + '.');
+  } else if (c.what === 'crossing') {
+    const color = CURB_COLOR[c.curb] || CURB_COLOR[0], note = c.curb === 6 ? 'Nearly every crossing with walk signals whose curb is recorded has a ramp, but nobody has recorded this one. Check before you cross.' : CURB_NAME[c.curb] ? 'Curb information from OpenStreetMap. Check before you cross.' : 'OpenStreetMap has no curb information here yet. Check before you cross.';
+    h += '<div class="row"><h2 class="grow" style="font-size:20px">' + esc(L('Crossing')) + '</h2>' + closer + '</div><p>' + esc(L(CROSS_NAME[c.type] || 'Type not recorded')) + '</p><p class="row" style="font-weight:600"><span style="width:14px;height:14px;border-radius:50%;border:3px ' + (c.curb === 6 ? 'dashed ' : 'solid ') + color + '"></span>' + esc(L(CURB_NAME[c.curb] || 'Curb not recorded')) + '</p><p class="small quiet">' + esc(L(note)) + '</p>' + spotButtons + report(c);
+  } else {
+    h += '<div class="row"><h2 class="grow" style="font-size:20px">' + esc(L('Short steep spot')) + '</h2>' + closer + '</div><p style="font-weight:600;color:#c22f66">' + esc(LF('%@ over about 10 ft', c.percent.toFixed(1) + '%')) + '</p>' + (c.bearing >= 0 ? '<p class="small" style="font-weight:600">' + esc(L(CLIMBS[Math.round(c.bearing / 45) % 8])) + '</p>' : '') +
+      '<p class="small quiet">' + esc(L('Found in the 2023 lidar points. It may be a curb ramp, a driveway dip or a short ramp. The slope drawn on the map averages it out over 10 m (33 ft).')) + '</p><p class="small quiet">' + esc(L('Steeper than the 1:12 ramp limit if it is real. Worth measuring in person.')) + '</p>' + spotButtons + report(c);
+  }
+  p.innerHTML = h + '</div>';
+};
+async function tapped(e) {
+  $('menu').hidden = true;
+  if (S.nav) return;
+  const R = S.route;
+  if (R && (R.pick || !R.from && !R.locating || !R.to)) { setEnd(R.pick || (R.from ? 'to' : 'from'), await spot(e)); return; }
+  if (!e.any) { if (S.card) DO.closeCard(); return; }
+  const hit = await drawer.ask('tap', { lat: e.lat, lon: e.lon, unit: e.unit, close: e.close, limit: S.up / 100 });
+  if (!hit) { if (S.card) DO.closeCard(); return; }
+  if (hit.what === 'piece') { const [a, b] = hit.line; hit.lat = (a[1] + b[1]) / 2; hit.lon = (a[0] + b[0]) / 2; }
+  S.card = hit; M.showMark(hit); draw();
+  if (!M.visible(hit.lon, hit.lat)) M.go(hit.lon, hit.lat);
+}
+/** A spot chosen on the map, named after the nearest mapped address when one is close. */
+async function spot(p) { const a = await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => ''); return { name: a ? LF('Near %@', a) : L('Point on the map'), lat: p.lat, lon: p.lon }; }
+function setEnd(k, p) {
+  if (!S.route) S.route = newRoute();
+  const R = S.route; R.pick = null; S.where = null; S.card = null; M.showMark(null); if (S.reach) { S.reach = null; M.showReach(null); M.showPerson(null); }
+  R[k] = p;
+  if (k === 'to' && !R.from) startFromHere(); else find();
+}
+
+/* press and hold, or a right click */
+let held = null;
+function hold(e) {
+  if (S.nav) return;
+  held = { lat: e.lat, lon: e.lon };
+  const m = $('menu');
+  m.innerHTML = '<button data-do="heldFrom">' + '<span class="dot"></span>' + esc(L('Route from here')) + '</button><button data-do="heldTo"><span class="dot b"></span>' + esc(L('Route to here')) + '</button><button data-do="heldSave">' + icon('star') + esc(L('Save this place')) + '</button><a data-do="heldReport" href="' + esc(mail(e.lat, e.lon)) + '"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + icon('mail') + esc(L('Report a problem here')) + '</a>';
+  m.hidden = false;
+  m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, e.x - 20)) + 'px'; m.style.top = Math.max(8, Math.min(innerHeight - m.offsetHeight - 8, e.y + 12)) + 'px';
+}
+
+/* ---------- guidance ---------- */
+const nav = {
+  start() {
+    const R = S.route, r = R.r; stopPlay(); R.only = false; R.scrub = null; M.showDot(null); S.card = null; M.showMark(null);
+    S.nav = { to: R.to.name, voice: keep.get('iam-voice') !== '0', north: keep.get('iam-north') === '1', follow: true, arrived: false };
+    this.load(r); draw();
+    this.say(r.words[0] ? LF('Starting the route. %@', r.words[0].text) : L('Starting the route.'));
+    this.look(true);
+    if (navigator.geolocation) this.watch = navigator.geolocation.watchPosition(p => this.update(got(p)), e => { if (S.nav && !S.nav.at) { S.nav.trouble = noPlace(e); draw(); } }, { enableHighAccuracy: true, maximumAge: 1000 }); else { S.nav.trouble = noPlace({ code: 2 }); draw(); }
+    this.awake();
+  },
+  async awake() { try { this.lock = await navigator.wakeLock.request('screen'); } catch (e) { this.lock = null; } },
+  load(r) {
+    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', warn: '', left: this.left(r.meters), at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
+  },
+  replace(r) { this.load(r); this.say(L('New route found.')); draw(); this.look(true); },
+  stop() { if (this.watch !== undefined) navigator.geolocation.clearWatch(this.watch); this.watch = undefined; if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (window.speechSynthesis) speechSynthesis.cancel(); S.nav = null; },
+  left: m => LF('%@ · about %ld min left', distance(m), minutes(m)),
+  bearing(a, b) { const dx = (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), dy = b[1] - a[1]; if (!dx && !dy) return null; const d = Math.atan2(dx, dy) * 180 / Math.PI; return d < 0 ? d + 360 : d; },
+  ahead(r, i, t, m) { const n = r.line.length; if (i + 1 >= n) return r.line[n - 1]; const s = r.at[i] + t * (r.at[i + 1] - r.at[i]); let k = i + 1; while (k < n - 1 && r.at[k] < s + m) k++; return r.line[k]; },
+  project(p, line, from, to) {
+    let best = { i: from, t: 0, d: Infinity }; const kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 110540;
+    for (let i = from; i <= to && i + 1 < line.length; i++) { const ax = (line[i][0] - p.lon) * kx, ay = (line[i][1] - p.lat) * ky, dx = (line[i + 1][0] - line[i][0]) * kx, dy = (line[i + 1][1] - line[i][1]) * ky, l = dx * dx + dy * dy, t = l > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy); if (d < best.d) best = { i, t, d }; }
+    return best;
+  },
+  update(p) {
+    const N = S.nav; if (!N || N.arrived) return;
+    N.at = p; N.trouble = ''; const r = N.r, n = r.line.length;
+    M.showMe({ lon: p.lon, lat: p.lat, accuracy: p.accuracy, heading: p.course === null || isNaN(p.course) ? undefined : p.course });
+    if (p.accuracy > 65) { this.look(); return; }
+    N.waiting = false;
+    let hit = this.project(p, r.line, Math.max(0, N.last - 30), Math.min(n - 2, N.last + 300));
+    if (hit.d > 25) { const any = this.project(p, r.line, 0, n - 2); if (any.d < hit.d) hit = any; }
+    if (hit.d > 30 + Math.min(p.accuracy, 30)) {         // farther from the route than the fix's accuracy explains, three times in a row
+      if (p.course !== null && p.speed > .5) N.heading = p.course;
+      if (++N.off >= 3 && !N.lost) { N.lost = true; N.warn = ''; this.say(L('You are off the route.')); draw(); }
+      this.look(); return;
+    }
+    N.off = 0; N.lost = false; N.last = hit.i;
+    const a = r.line[hit.i], b = r.line[hit.i + 1], on = [a[0] + (b[0] - a[0]) * hit.t, a[1] + (b[1] - a[1]) * hit.t], h = this.bearing(on, this.ahead(r, hit.i, hit.t, 15)); if (h !== null) N.heading = h;
+    const along = r.at[hit.i] + hit.t * (r.at[hit.i + 1] - r.at[hit.i]), total = r.at[n - 1], end = { lon: r.line[n - 1][0], lat: r.line[n - 1][1] };
+    N.left = this.left(Math.max(0, total - along));
+    if (total - along < 12 || metersApart(p, end) < 12) { N.arrived = true; N.icon = 'flag'; N.text = LF('You have arrived at %@.', N.to); N.dist = N.warn = ''; this.say(N.text); draw(); this.look(); return; }
+    const next = r.words.find(s => s.at < n && r.at[s.at] > along + 3);
+    if (next) {
+      const d = r.at[next.at] - along; N.icon = next.icon; N.text = next.text; N.dist = LF('In %@', distance(d));
+      if (d <= 15 && N.near !== next.id) { N.near = N.far = next.id; this.say(next.text); } else if (d <= 50 && N.far !== next.id) { N.far = next.id; this.say(LF('In %@, %@', LF('%ld feet', Math.max(10, Math.round(d * 3.28084 / 10) * 10)), next.text)); }
+    }
+    N.warn = '';
+    const over = this.stretch(r, hit.i + 1, along, S.up / 100 + .0005, S.down / 100 + .0005), steep = over || this.stretch(r, hit.i + 1, along, .05, .05);
+    if (steep) {
+      const up = steep.steepest > 0, t = LF(over ? (up ? 'Over your limit, up to %@ uphill for %@' : 'Over your limit, up to %@ downhill for %@') : up ? 'Steep, up to %@ uphill for %@' : 'Steep, up to %@ downhill for %@', percent(Math.abs(steep.steepest)), distance(steep.length));
+      N.warn = steep.ahead > 5 ? LF('In %@: %@', distance(steep.ahead), t) : t;
+      if (over ? steep.ahead <= 40 && steep.start >= N.over : steep.ahead <= 40 && steep.start >= N.steep) { if (over) N.over = steep.end; N.steep = Math.max(N.steep, steep.end); this.say(L(over ? (up ? 'Steep uphill ahead, over your limit.' : 'Steep downhill ahead, over your limit.') : up ? 'Steep uphill ahead.' : 'Steep downhill ahead.')); }
+    }
+    const c = r.curbs.raisedAt.find(i => i > hit.i && i < n && r.at[i] - along <= 40);
+    if (c !== undefined) { if (!N.warn) N.warn = L('Raised curb ahead, no ramp recorded'); if (N.curb !== c) { N.curb = c; this.say(L('Raised curb ahead. No curb ramp is recorded at this crossing.')); } }
+    draw(); this.look();
+  },
+  /** The next part, starting within 60 m, that climbs at least `up` or falls at least `down`; easier bits of up to 15 m belong to it. */
+  stretch(r, first, along, up, down) {
+    const n = r.at.length, way = i => r.slope[i] >= up ? 1 : -r.slope[i] >= down ? -1 : 0;
+    for (let j = Math.max(1, first); j < n && r.at[j - 1] - along <= 60;) {
+      const w = way(j); if (!w) { j++; continue; }
+      let end = j + 1, steepest = r.slope[j];
+      for (let k = j + 1; k < n; k++) { const q = way(k); if (q === w) { end = k + 1; if (Math.abs(r.slope[k]) > Math.abs(steepest)) steepest = r.slope[k]; } else if (q || r.at[k] - r.at[end - 1] > 15) break; }
+      const from = Math.max(along, r.at[j - 1]), length = r.at[end - 1] - from;
+      if (length >= 3) return { start: j, end, ahead: Math.max(0, r.at[j - 1] - along), length, steepest };
+      j = end;
+    }
+    return null;
+  },
+  look(jump) {
+    const N = S.nav; if (!N || !N.follow) return;
+    const p = N.at ? [N.at.lon, N.at.lat] : N.r.line[0];
+    M.go(p[0], p[1], { zoom: jump ? 17 : undefined, bearing: N.north ? 0 : N.heading, duration: jump ? 900 : 800 });
+  },
+  say(t) {
+    if (!S.nav || !S.nav.voice || !t || !window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(t); u.lang = { en: 'en-US', es: 'es-US', vi: 'vi-VN', ko: 'ko-KR', 'zh-Hans': 'zh-CN' }[LANG]; speechSynthesis.speak(u);
+  }
+};
+document.addEventListener('visibilitychange', () => { if (S.nav && !document.hidden) nav.awake(); });
+VIEWS.nav = p => {
+  const N = S.nav; p.className = 'card';
+  p.innerHTML = '<div class="nav"><div class="row" style="align-items:flex-start;gap:12px"><span class="turn"' + (N.lost ? ' style="color:var(--caution)"' : '') + '>' + (N.lost ? icon('warn') : N.icon === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="34" height="33" ') : icon(N.icon)) + '</span><div class="grow" role="status">' + (N.lost ? '<p class="say">' + esc(L('You are off the route')) + '</p>' : (N.dist ? '<p class="dist">' + esc(N.dist) + '</p>' : '') + '<p class="say">' + esc(N.text) + '</p>') + '</div>' +
+    '<button data-do="voice" aria-label="' + esc(L(N.voice ? 'Turn voice off' : 'Turn voice on')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon(N.voice ? 'speak' : 'mute') + '</button></div>' + (N.warn && !N.lost ? '<p class="alert">' + icon('warn') + '<span>' + esc(N.warn) + '</span></p>' : '') +
+    (N.trouble ? '<p class="small warn">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</p>' : N.waiting && !N.arrived ? '<p class="small quiet">' + esc(L('Waiting for your location...')) + '</p>' : '') +
+    '<div class="row"><span class="left">' + (N.arrived ? '' : esc(N.left)) + '</span>' + (N.lost ? '<button class="btn main m" data-do="reroute">' + esc(L('New route from here')) + '</button>' : '') + '<button class="btn m" data-do="north" aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '">' + icon(N.north ? 'north' : 'compass') + '</button><button class="btn m" data-do="follow" aria-label="' + esc(L('Follow my location')) + '">' + solid('here') + '</button><button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div></div>';
+};
+
+/* ---------- sheets ---------- */
+function sheet(title, body, o) {
+  const d = $('sheet'); o = o || {};
+  d.innerHTML = '<div class="head"><h2>' + esc(title) + '</h2><button class="x big" data-do="closeSheet" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div>' + body;
+  d.dataset.kind = o.kind || ''; if (!d.open) d.showModal();
+  const f = o.focus && $(o.focus); if (f && (wide() || o.type)) f.focus();
+  d.onclose = () => { d.innerHTML = ''; if (o.closed) o.closed(); };
+}
+$('sheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+const box = (id, hint) => '<div class="box">' + icon('search') + '<input id="' + id + '" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="' + esc(L(hint)) + '" aria-label="' + esc(L(hint)) + '"></div>';
+let picker = null, pickN = 0;                   // choosing a place: {what, done, hits, onMap}
+function choose(what, title, done, o) { picker = Object.assign({ what, done, hits: [], text: '' }, o); sheet(L(title), box('p-q', 'Address or place') + '<div class="list" id="p-list"></div>', { focus: 'p-q', type: true, closed: () => { picker = null; } }); pickerDraw(); finder.ask('places').catch(() => {}); }
+function pickerDraw() {
+  const P = picker, l = $('p-list'); if (!l) return;
+  l.innerHTML = item('pickHere', '', solid('here'), L('My location')) + (P.onMap ? item('pickMap', '', icon('tap'), L('Choose on the map')) : '') + (P.message ? '<p class="note" role="status">' + esc(P.message) + '</p>' : '') +
+    (S.saved.length && !P.text && P.what !== 'house' && P.what !== 'work' && P.what !== 'any' ? '<h3>' + esc(L('Saved')) + '</h3>' + S.saved.map((s, i) => '<div class="row" style="gap:0">' + item('pickKept', i, savedIcon(s), s.name) + '<button class="item del" style="width:52px;min-height:56px;padding:0" data-do="forget" data-v="' + i + '" aria-label="' + esc(L('Remove') + ' ' + s.name) + '">' + icon('trash') + '</button></div>').join('') : '') +
+    (P.hits && P.hits.length ? '<h3>' + esc(L('On this map')) + '</h3>' + P.hits.map((h, i) => item('pickFound', i, '', h.title, describe(h))).join('') : P.text && P.hits ? '<p class="note">' + esc(L('Nothing found on this map. Try an address, a street or the name of a place.')) + '</p>' : P.text ? '<p class="note row"><span class="spin"></span>' + esc(L('Looking around...')) + '</p>' : '');
+}
+async function pickerLook(text) {
+  const P = picker, n = ++pickN; P.text = text.trim(); if (!P.text) { P.hits = []; pickerDraw(); return; }
+  const c = M.middle(), R = S.route, near = P.what === 'to' && R && R.from ? R.from : fix && Math.abs(fix.lat - 33.7) < .6 ? fix : { lat: c.lat, lon: c.lng }, slow = setTimeout(() => { if (n === pickN && picker === P) { P.hits = null; pickerDraw(); } }, 250);
+  const hits = await finder.ask('search', { text, near: { lat: near.lat, lon: near.lon }, limit: 25 }).catch(() => []); clearTimeout(slow);
+  if (n === pickN && picker === P) { P.hits = hits; pickerDraw(); }
+}
+function picked(p) { const P = picker, d = P.done; $('sheet').close(); d(p); }
+let AREAS = [];
+const CITY = { work: 'Irvine', home: 'Irvine', open: 'Irvine', tustin: 'Tustin', lakeforest: 'Lake Forest', santaana: 'Santa Ana', costamesa: 'Costa Mesa', newportbeach: 'Newport Beach', huntington: 'Huntington Beach', fountainvalley: 'Fountain Valley', lagunabeach: 'Laguna Beach', lagunawoods: 'Laguna Woods', lagunahills: 'Laguna Hills', westminster: 'Westminster', gardengrove: 'Garden Grove', missionviejo: 'Mission Viejo', alisoviejo: 'Aliso Viejo', lagunaniguel: 'Laguna Niguel', villapark: 'Villa Park', orange: 'Orange', anaheim: 'Anaheim', fullerton: 'Fullerton', placentia: 'Placentia', yorbalinda: 'Yorba Linda', brea: 'Brea', lahabra: 'La Habra', buenapark: 'Buena Park', stanton: 'Stanton', cypress: 'Cypress', lapalma: 'La Palma', losalamitos: 'Los Alamitos', sealbeach: 'Seal Beach', sanclemente: 'San Clemente', danapoint: 'Dana Point', sanjuancapistrano: 'San Juan Capistrano', ranchosantamargarita: 'Rancho Santa Margarita' };
+function areaList(text) { const q = text.trim().toLowerCase(); $('a-list').innerHTML = AREAS.map((a, i) => [a, i]).filter(([a]) => !q || (a.name + ' ' + a.city).toLowerCase().includes(q)).map(([a, i]) => item('area', i, '', a.name, a.city === a.name ? '' : a.city)).join(''); }
+function savePlace(p, name) {
+  const taken = ['house', 'work'].filter(savedAs), kinds = [['house', 'Home'], ['school', 'School'], ['work', 'Work'], ['star', 'Other']].filter(k => !taken.includes(k[0]));
+  picker = null; saving = { p, icon: 'star' };
+  sheet(L('Save place'), '<div class="body stack" style="gap:14px"><input class="name" id="s-name" value="' + esc(name) + '" aria-label="' + esc(L('Name')) + '" maxlength="60"><div class="kinds">' + kinds.map(([k, n]) => '<button data-do="saveKind" data-v="' + k + '" aria-pressed="' + (k === 'star') + '">' + solid(k) + esc(L(n)) + '</button>').join('') + '</div><button class="btn main" data-do="saveNow">' + esc(L('Save')) + '</button><p class="small quiet">' + esc(L('Saved places stay in this browser. Tap one on the first screen to get a route there.')) + '</p></div>', { focus: 's-name' });
+}
+let saving = null;
+function about() {
+  const p = t => '<p>' + esc(L(t)) + '</p>', part = (h, ...ps) => '<section><h3>' + esc(L(h)) + '</h3>' + ps.join('') + '</section>', fold = (h, ...ps) => '<details><summary>' + esc(L(h)) + '</summary><div class="in">' + ps.join('') + '</div></details>', own = keep.get('iam-lang') || '';
+  sheet(L('About'), '<div class="body about"><section><p class="lead">' + esc(L('Made to help wheelchair users get around independently.')) + '</p>' + p('See how steep each sidewalk, path and crossing is before you go, and find routes that stay within your own limits, in 34 Orange County cities.') + '</section>' +
+    '<section class="langs"><h3>' + icon('globe') + 'Language</h3><div><button data-do="lang" data-v="" aria-pressed="' + !own + '">' + esc(L('Same as browser')) + '</button>' + LANGS.map(([id, n]) => '<button data-do="lang" data-v="' + id + '" lang="' + id + '" aria-pressed="' + (own === id) + '">' + n + '</button>').join('') + '</div></section>' +
+    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.')) +
+    part('Before you go', p('Slopes are estimates, not yet checked on the ground. The map can\'t see curb ramps, cross slope, broken pavement, construction or obstacles, and assumes a sidewalk where none is mapped.')) +
+    part('Report a problem', p('Found a wrong slope, a missing curb ramp or a blocked sidewalk? Tap that line on the map and choose Report a problem here, or press and hold the spot. The email fills in where it is.'), '<p><a href="mailto:' + MAIL + '?subject=OC%20Access%20Map%20feedback"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + esc(L('Email us')) + '</a></p>') +
+    '<section>' + fold('How slopes are measured', p('Each short piece of sidewalk gets its slope from the ground points of USGS lidar surveys flown in 2018 and 2023, fitted along the line. About 98% of pieces use lidar points; the rest use USGS 1 m elevation models.'), p('Under the ADA, a slope under 2% is level and 8.3% (1:12) is the steepest a ramp may be.'), p('How repeatable they are: in a test on 12 square km of central Orange County, slopes measured separately from two passes of the plane differed by 0.2 percentage points for a typical sidewalk piece, and by less than 1 point for 95% of them. They have not been checked against measurements on the ground yet.'), p('Where a path passes under or over a bridge, the elevation data can catch the wrong level and show a wall that is not there. In those places the slope comes from the ground on both sides instead.')) +
+      fold('Crossings and curb ramps', p('Zoom in to see a ring at each mapped crossing: green where OpenStreetMap records a curb ramp or a level curb, dashed green where a ramp is likely because the crossing has walk signals, red where a raised curb is recorded, gray where nothing is known. About one crossing in nine has its curb recorded so far.')) +
+      fold('Guidance', p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.')) +
+      fold('Data', p('Sidewalks, paths and crossings © OpenStreetMap contributors, available under the Open Database License.'), '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>', p('Ground heights from the USGS 3D Elevation Program (public domain).')) +
+      fold('Privacy', p('This page collects no personal data. Your location and saved places stay in this browser.'), '<p><a href="privacy.html" target="_blank" rel="noopener">' + esc(L('Privacy policy')) + '</a></p>') + '</section>' +
+    '<section><p style="margin-bottom:10px"><a href="' + STORE + '" target="_blank" rel="noopener">' + esc(L('Get the iPhone app')) + '</a></p><p style="color:var(--ink)">' + esc(L('Developed by Aidan Lee')) + '</p>' + p('Independent Access Project, SCI Forward') + p('Inspired by AccessMap from the Taskar Center for Accessible Technology, University of Washington.') + '<p>© 2026 Aidan Lee</p></section></div>');
+}
+let toastT = 0;
+function toast(t) { const b = $('toast'); b.textContent = t; b.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { b.hidden = true; }, 5200); }
+
+/* ---------- what the buttons do ---------- */
+const DO = {
+  about, zoom: v => M.zoomBy(+v),
+  areas() { sheet(L('Areas'), box('a-q', 'City') + '<div class="list" id="a-list"></div>', { focus: 'a-q' }); areaList(''); },
+  area(v) { const a = AREAS[+v], b = a.box; $('sheet').close(); M.fit([b[1], b[0], b[3], b[2]], { more: 10 }); if (!EMBED) history.replaceState(history.state, '', '#' + a.slug); },
+  async myspot() { try { const p = await here(); M.go(p.lon, p.lat, { zoom: 15.4, duration: 900 }); } catch (e) { toast(String(e)); } },
+  closeSheet() { $('sheet').close(); },
+  chair(v) {
+    const again = S.chair === v; S.chair = v; keep.set('iam-chair', v);
+    if (!again) { [S.up, S.down] = limitsOf(v); limitsChanged(); draw(); }
+    if (v === 'custom' && view() === 'home') sheet(L('My limits'), '<div class="body stack"><p class="quiet" style="font-size:15px">' + esc(L('The steepest slope you want to take. The map\'s colors and your routes follow it.')) + '</p>' + sliders() + '<p class="small quiet">' + esc(L('8.3% (1:12) is the steepest a ramp may be under the ADA.')) + '</p></div>');
+  },
+  where() { S.where = { start: null, editing: false, text: '', startText: '', hits: [], message: '' }; draw(); $('w-end').focus(); finder.ask('places').catch(() => {}); },
+  closeWhere() { S.where = null; draw(); },
+  editStart() { Object.assign(S.where, { editing: true, startText: '', hits: [], message: '' }); draw(); $('w-start').focus(); },
+  keepStart() { const w = S.where; w.editing = false; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
+  clearEnd() { S.where.text = ''; S.where.hits = []; $('w-end').value = ''; draw(); $('w-end').focus(); },
+  async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; DO.keepStart(); $('w-end').focus(); } catch (e) { w.message = String(e); draw(); } },
+  pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }); },
+  pickSaved(v) { DO.took(place(S.saved[+v])); },
+  took(p) { const w = S.where; if (w.editing) { w.start = p; DO.keepStart(); $('w-end').focus(); } else plan(w.start, p); },
+  chip(k) { const s = savedAs(k); if (s) plan(S.where.start, place(s)); else choose(k, k === 'house' ? 'Home' : 'Work', p => { const start = S.where && S.where.start; DO.setKept(k, p); plan(start || null, { ...p, name: L(k === 'house' ? 'Home' : 'Work') }); }); },
+  setKept(k, p) { S.saved = S.saved.filter(q => q.icon !== k); S.saved.push({ name: L(k === 'house' ? 'Home' : 'Work'), la: p.lat, lo: p.lon, icon: k }); storeSaved(); },
+  pickOnMap() { const start = S.where.start; S.where = null; S.route = newRoute({ from: start, pick: 'to' }); find(); if (M.map.getZoom() < 13) toast(L('Zoom in to find the spot.')); },
+  reach() { openReach(S.where && S.where.start); },
+  example() { S.where = null; S.route = newRoute({ from: { name: 'Woodbury Community Park', lat: 33.69749, lon: -117.75165 }, to: { name: 'Crean Lutheran High School', lat: 33.70393, lon: -117.73054 } }); find(); },
+  goSaved(v) { S.card = null; plan(null, place(S.saved[+v])); },
+  addPlace(v) { if (v === 'any') choose('any', 'Add a place', async p => savePlace(p, p.name === L('My location') ? await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => '') || L('Saved place') : p.name)); else choose(v, v === 'house' ? 'Home' : 'Work', p => { DO.setKept(v, p); draw(); }); },
+  closeRoute() { asked++; stopPlay(); S.route = null; M.showRoute(null); M.showEnds(); M.showDot(null); if (S.reach && S.reach.area) { M.showReach(S.reach.area); M.showPerson(S.reach.start, S.chair === 'power'); } draw(); if (S.reach && M.reachBox) M.fit(M.reachBox, { more: 18 }); },
+  editRoute() { S.route.editing = true; draw(); }, fold() { S.route.editing = false; draw(); M.fitRoute(); },
+  pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { S.route[k] = p; find(); }, { onMap: true }); },
+  swap() { const R = S.route; [R.from, R.to] = [R.to, R.from]; find(); },
+  cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } find(); },
+  saveTo() { const t = S.route.to; savePlace(t, t.name); },
+  steps() { const w = S.route.r.words; sheet(L('Steps'), '<div class="list">' + w.map(s => item('step', s.id, stepIcon(s.icon), s.text, s.detail, s.warn ? 'warn' : '')).join('') + '<p class="note">' + esc(L('Tap a step to see where it starts on the map. Street names come from the nearest named street, so check signs as you go.')) + '</p></div>'); },
+  step(v) { const s = S.route.r.words[+v]; $('sheet').close(); scrub(s.at); const [x, y] = S.route.r.line[s.at]; M.go(x, y, { zoom: Math.max(16, M.map.getZoom()) }); },
+  play() { if (S.route.playing) stopPlay(true); else startPlay(); },
+  tall() { S.route.tall = !S.route.tall; draw(); }, showAll() { stopPlay(); S.route.only = false; draw(); },
+  startNav() { nav.start(); }, endNav() { nav.stop(); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
+  voice() { S.nav.voice = !S.nav.voice; keep.set('iam-voice', S.nav.voice ? '1' : '0'); if (!S.nav.voice && window.speechSynthesis) speechSynthesis.cancel(); draw(); },
+  north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; nav.look(true); },
+  async reroute() { try { const p = await here(); if (S.nav && S.route) { S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find(); } } catch (e) { toast(String(e)); } },
+  closeReach() { reached++; S.reach = null; M.showReach(null); M.showPerson(null); draw(); }, miles(v) { S.reach.miles = +v; reach(); },
+  reachStart() { choose('here', 'Start', p => openReach(p)); },
+  places(k) { const l = S.reach.places.filter(q => !k || q.kind === k), t = k ? REACH.find(x => x[0] === k)[1] : 'All places'; DO.list = l; sheet(L(t), '<div class="list">' + l.slice(0, 400).map((q, i) => item('reachGo', i, '', q.name, distance(q.meters) + ' · ' + L(KIND[q.kind] || 'Place'))).join('') + '</div>'); },
+  reachGo(v) { const q = DO.list[+v]; $('sheet').close(); plan(S.reach.start, { name: q.name, lat: q.lat, lon: q.lon }); },
+  closeCard() { S.card = null; M.showMark(null); draw(); },
+  async spotFrom() { const c = S.card; setEnd('from', await spot(c)); }, async spotTo() { const c = S.card; setEnd('to', await spot(c)); },
+  async heldFrom() { $('menu').hidden = true; setEnd('from', await spot(held)); }, async heldTo() { $('menu').hidden = true; setEnd('to', await spot(held)); }, heldReport() { $('menu').hidden = true; },
+  async heldSave() { $('menu').hidden = true; const p = held; savePlace(p, await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => '') || L('Saved place')); },
+  async pickHere() { const P = picker; P.message = L('Finding your location...'); pickerDraw(); try { const p = await here(); if (picker === P) picked({ name: L('My location'), lat: p.lat, lon: p.lon }); } catch (e) { if (picker === P) { P.message = String(e); pickerDraw(); } } },
+  pickMap() { const k = picker.what; $('sheet').close(); S.route.pick = k; S.route[k] = null; find(); }, pickFound(v) { const h = picker.hits[+v]; picked({ name: h.title, lat: h.lat, lon: h.lon }); }, pickKept(v) { picked(place(S.saved[+v])); },
+  forget(v) { S.saved.splice(+v, 1); storeSaved(); pickerDraw(); draw(); },
+  saveKind(v, b) { saving.icon = v; for (const q of b.parentElement.children) q.setAttribute('aria-pressed', q === b); },
+  saveNow() { const n = $('s-name').value.trim() || L('Saved place'); S.saved.push({ name: n.slice(0, 60), la: saving.p.lat, lo: saving.p.lon, icon: saving.icon }); storeSaved(); $('sheet').close(); draw(); },
+  async lang(v) { if (v) keep.set('iam-lang', v); else keep.drop('iam-lang'); await language(v || wantedLanguage()); $('sheet').close(); if (S.route && S.route.r) S.route.r.words = stepWords(S.route.r, S.route.to.name); words(); draw(); }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-do]');
+  if (!$('menu').hidden && !e.target.closest('#menu')) $('menu').hidden = true;
+  if (!b || b.disabled) return;
+  if (b.tagName !== 'A') e.preventDefault();
+  DO[b.dataset.do](b.dataset.v, b);
+});
+document.addEventListener('change', e => { if (e.target.id === 'avoid') { S.avoid = e.target.checked; find(); } });
+function words() { $('credit').innerHTML = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' + (wide() ? ' · ' + esc(L('Slopes')) + ' USGS lidar' : ''); }
+
+/* ---------- start ---------- */
+(async () => {
+  if (EMBED && !/[?&]site/.test(location.search) && (innerWidth < 760 || innerHeight < 480)) {      // a small frame inside another page: a door to the map instead
+    document.body.insertAdjacentHTML('beforeend', '<div class="door"><img src="preview.webp" alt=""><div><b>OC Access Map</b><p>Sidewalk slopes and wheelchair routes in 34 Orange County cities.</p><nav><a class="btn main" href="' + FULL + '" target="_blank" rel="noopener">Open the map</a>' + (APPLE ? '<a class="btn" href="' + STORE + '" target="_blank" rel="noopener">Get the iPhone app</a>' : '') + '</nav></div></div>');
+    return;
+  }
+  await language(wantedLanguage());
+  words(); draw();
+  { let gl = null; try { const c = document.createElement('canvas'); gl = c.getContext('webgl2') || c.getContext('webgl'); } catch (e) { gl = null; } if (!gl) { location.replace('classic.html' + location.hash); return; } }      // the old map draws without it
+  let last = null; try { last = JSON.parse(keep.get('iam-spot') || 'null'); } catch (e) { last = null; }
+  const pad = $('panel').getBoundingClientRect(), room = wide() ? { top: 24, right: 70, bottom: 30, left: pad.right + 20 } : { top: 70, right: 12, bottom: Math.min(innerHeight * .5, innerHeight - pad.top + 30), left: 12 };
+  try {
+    M = new AccessMap($('map'), { limit: S.up / 100, tap: e => tapped(e).catch(err => { console.warn(err); toast(L('The map data could not be loaded. Check your connection and try again.')); }), hold, drag() { if (S.nav) S.nav.follow = false; $('menu').hidden = true; }, moved() { const c = M.middle(); keep.set('iam-spot', JSON.stringify([+c.lng.toFixed(5), +c.lat.toFixed(5), +M.map.getZoom().toFixed(2)])); }, fitPad: room });
+  } catch (e) { console.warn(e); location.replace('classic.html' + location.hash); return; }
+  measure();
+  drawer.ready.then(j => { AREAS = j.areas.map(a => ({ ...a, city: CITY[a.kind] || 'Orange County' })).sort((a, b) => a.name.localeCompare(b.name)); jump(last); }).catch(() => toast(L('The map data could not be loaded. Check your connection and try again.')));
+  function jump(back) {
+    let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch (e) { /* as it is */ }
+    const a = AREAS.find(q => q.slug === h);
+    if (a) M.fit([a.box[1], a.box[0], a.box[3], a.box[2]], { more: 10, now: true }); else if (back && !h && back.length === 3 && back[2] > 9.6) M.go(back[0], back[1], { zoom: back[2], duration: 0 });
+  }
+  addEventListener('hashchange', () => jump(null));
+  if (EMBED) {                                  // inside a page the wheel scrolls the page until the map is clicked
+    const w = $('wheel'); let t = 0; M.map.scrollZoom.disable();
+    $('map').addEventListener('wheel', () => { if (M.map.scrollZoom.isEnabled()) return; w.textContent = L('Click the map to zoom with the wheel'); w.hidden = false; clearTimeout(t); t = setTimeout(() => { w.hidden = true; }, 1200); }, { passive: true });
+    document.addEventListener('pointerdown', e => { if (e.target.closest('#map')) { M.map.scrollZoom.enable(); w.hidden = true; } });
+    document.addEventListener('pointerleave', () => M.map.scrollZoom.disable());
+  }
+})();
+new ResizeObserver(() => { if (view() === 'home') hill(); measure(); if ($('graph')) graph(); }).observe($('panel'));
+addEventListener('resize', () => { words(); measure(); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { const k = innerHeight - visualViewport.height; document.documentElement.style.setProperty('--kb', k > 120 ? k + 'px' : '0px'); });
+$('panel').addEventListener('wheel', e => { const s = e.target.closest('.short'); if (s && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
