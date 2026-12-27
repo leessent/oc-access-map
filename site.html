@@ -123,24 +123,25 @@ html:not(.map-full) .map-page .mapbar{margin-bottom:13px}
 .map-page .mapbar .sub{margin-top:4px}
 .map-page .scope{margin-top:9px}}
 /* ---- */
-#sci-common-footer{display:block;position:static;clear:both;width:100%;max-width:none;margin:0;padding:28px 24px 0;box-sizing:border-box;background:#2d2d2d;color:#d0d3d6;font-family:Arial,sans-serif;text-align:center}
+#sci-common-footer{position:relative;flex:none;clear:both;width:100%;margin:0;padding:0 32px;box-sizing:border-box;background:#1f4358;color:#c9dae4;font:16px/1.5 Arial,Helvetica,sans-serif;text-align:left}
 #sci-common-footer *{box-sizing:border-box}
-#sci-common-footer h2{margin:0 0 10px;color:#fff;font:400 28px/1.25 Arial,sans-serif;letter-spacing:normal}
-#sci-common-footer .scif-description{max-width:none;margin:0 0 22px;padding:0;color:#d0d3d6;font:400 16px/1.5 Arial,sans-serif}
-#sci-common-footer .scif-links{display:flex;position:static;flex-wrap:wrap;justify-content:center;align-items:center;gap:14px 36px;width:100%;max-width:984px;margin:0 auto;padding:0;background:transparent}
-#sci-common-footer .scif-links a{display:inline-flex;align-items:center;justify-content:center;flex:0 1 168px;width:168px;max-width:100%;min-height:36px;margin:0;padding:6px 10px;border:1px solid #eadfda;border-radius:3px;background:transparent;color:#f4e9e4;font:700 14px/22px Arial,sans-serif;text-decoration:none;transition:background .15s,color .15s}
-#sci-common-footer .scif-links a:hover{background:#f4e9e4;color:#2d2d2d;border-color:#f4e9e4}
-#sci-common-footer .scif-links a:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#sci-common-footer .scif-brand{max-width:none;margin:0;padding:26px 0 28px;color:#d0d3d6;font:400 14px/1.6 Arial,sans-serif;text-align:center}
-#sci-common-footer .scif-brand strong{color:#fff;font-weight:700}
-@media(max-width:640px){#sci-common-footer{padding-left:24px;padding-right:24px}
-#sci-common-footer h2{font-size:25px}
-#sci-common-footer .scif-links{max-width:320px;gap:12px}
-#sci-common-footer .scif-links a{flex-basis:100%;width:100%;max-width:320px}
-#sci-common-footer .scif-brand{max-width:360px;margin:0 auto;line-height:1.7}}
-@media(prefers-reduced-motion:reduce){#sci-common-footer .scif-links a{transition:none}}
-#sci-common-footer h2{text-transform:none}
-#sci-common-footer a{letter-spacing:normal}
+.scif-hills{position:absolute;left:0;bottom:calc(100% - 3px);display:block;width:100%;height:58px;pointer-events:none}
+.scif-in{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:20px 48px;align-items:center;max-width:1100px;margin:0 auto;padding:30px 0 24px}
+#sci-common-footer h2{margin:0 0 6px;color:#fff;font:400 26px/1.25 Arial,Helvetica,sans-serif;letter-spacing:-.4px;text-transform:none}
+#sci-common-footer p{margin:0;color:inherit;font-size:16px;line-height:1.5}
+.scif-links{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#sci-common-footer .scif-links a{display:flex;flex-direction:column;align-items:center;gap:9px;min-width:0;padding:8px 4px;border-radius:10px;color:#fff;font:700 15px/1.25 Arial,Helvetica,sans-serif;letter-spacing:normal;text-align:center;text-decoration:none}
+.scif-links svg{width:38px;height:38px;fill:none;stroke:#ff9a4d;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s}
+#sci-common-footer .scif-links a:hover{background:#2a5470}
+.scif-links a:hover svg{transform:translateY(-2px)}
+#sci-common-footer .scif-links a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#sci-common-footer .scif-brand{max-width:1100px;margin:0 auto;padding:16px 0 20px;border-top:1px solid #3b6078;font-size:14px;line-height:1.6}
+.scif-brand strong{color:#fff}
+@media(max-width:860px){#sci-common-footer{padding:0 18px}.scif-hills{height:38px}.scif-in{grid-template-columns:1fr;gap:16px;padding:24px 0 18px}}
+@media(max-width:520px){#sci-common-footer h2{font-size:23px}.scif-links{gap:2px;margin:0 -8px}#sci-common-footer .scif-links a{font-size:12.5px;padding:8px 2px;gap:7px}.scif-links svg{width:34px;height:34px}}
+@media(prefers-reduced-motion:reduce){.scif-links svg{transition:none}}
+@media print{#sci-common-footer{display:none}}
+.map-shell .scif-hills{height:22px}
 .sci-body{min-width:0;min-height:100vh;min-height:100dvh}
 html.map-full #sci-common-footer{display:none}
 body.map-shell{height:auto}
@@ -176,7 +177,10 @@ html:has(#viewer[open]) .sci-body{overflow:hidden}}
 </dialog>
 <div class="app" id="map-tool"></div>
 <p class="scope"><strong>Slopes are estimates.</strong> Check curb ramps, sidewalk gaps and obstacles before you go.</p>
-</main></div><footer id="sci-common-footer"><h2>Community &amp; resources</h2><p class="scif-description">SCI information, advocacy, and local support.</p><nav class="scif-links" aria-label="Community resources"><a href="https://triumph-foundation.org/" target="_blank" rel="noopener noreferrer">Triumph ↗</a><a href="https://www.disabilityrightsca.org/" target="_blank" rel="noopener noreferrer">Disability Rights ↗</a><a href="https://cityofirvine.gov/disability-services" target="_blank" rel="noopener noreferrer">City of Irvine ↗</a><a href="https://msktc.org/sci/factsheets" target="_blank" rel="noopener noreferrer">MSKTC ↗</a><a href="https://www.christopherreeve.org/todays-care/living-with-paralysis/" target="_blank" rel="noopener noreferrer">Reeve ↗</a></nav><p class="scif-brand"><strong>SCI Forward</strong> · Independent Access Project · Aidan Lee · © 2025 · Irvine, California</p></footer>
+</main></div><footer id="sci-common-footer"><svg class="scif-hills" viewBox="0 0 1600 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 46C30 45 120 42.2 180 40C240 37.8 303.3 35.7 360 33C416.7 30.3 473.3 26.8 520 24C566.7 21.2 606.7 18.2 640 16C673.3 13.8 698.3 11.2 720 11C741.7 10.8 754.2 13.8 770 15C785.8 16.2 800 18.2 815 18C830 17.8 843.3 15.8 860 14C876.7 12.2 895.8 7.2 915 7C934.2 6.8 949.2 10.3 975 13C1000.8 15.7 1034.2 20 1070 23C1105.8 26 1145 28.7 1190 31C1235 33.3 1291.7 35 1340 37C1388.3 39 1436.7 41.5 1480 43C1523.3 44.5 1580 45.5 1600 46V60H0Z" fill="#cbdbe4"/><path d="M0 50C33.3 49 130 43.8 200 44C270 44.2 343.3 51.5 420 51C496.7 50.5 580 41.3 660 41C740 40.7 823.3 49.5 900 49C976.7 48.5 1043.3 38.2 1120 38C1196.7 37.8 1280 47.2 1360 48C1440 48.8 1560 43.8 1600 43V60H0Z" fill="#1f4358"/></svg>
+<div class="scif-in"><div><h2>Community &amp; resources</h2><p class="scif-description">SCI information, advocacy, and local support.</p></div>
+<nav class="scif-links" aria-label="Community resources"><a href="https://triumph-foundation.org/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 34S5 25 5 14.6C5 6.2 15.4 4 20 11.4 24.6 4 35 6.2 35 14.6 35 25 20 34 20 34Z"/></svg>Triumph</a><a href="https://www.disabilityrightsca.org/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 6v28M12 34h16M6 11h28M10 11 5 23h10L10 11Zm20 0-5 12h10L30 11ZM5 23a5 4.4 0 0 0 10 0m10 0a5 4.4 0 0 0 10 0"/></svg>Disability Rights</a><a href="https://cityofirvine.gov/disability-services" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M9 36V5c5-2.6 9-2.6 13 0s8 2.6 12 0v15c-4 2.6-8 2.6-12 0s-8-2.6-13 0"/></svg>City of Irvine</a><a href="https://msktc.org/sci/factsheets" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M20 12C15.6 8.4 10 7.4 4 8v23c6-.6 11.6.4 16 4 4.4-3.6 10-4.6 16-4V8c-6-.6-11.6.4-16 4Zm0 0v23M9 15.4l6 1.2M9 21.4l6 1.2M31 15.4l-6 1.2m6 4.8-6 1.2"/></svg>MSKTC</a><a href="https://www.christopherreeve.org/todays-care/living-with-paralysis/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M4 19.6 20 6l16 13.6M8.6 16v18h22.8V16M16.4 34V22.6h7.2V34"/></svg>Reeve</a></nav></div>
+<p class="scif-brand"><strong>SCI Forward</strong> · Independent Access Project · Aidan Lee · © 2025 · Irvine, California</p></footer>
 <script>
 (() => {
   'use strict';
