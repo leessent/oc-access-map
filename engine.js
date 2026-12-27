@@ -604,9 +604,10 @@ class Graph {
   }
   /** Meters added for the gates at the two ends of a piece: half of each, for the next piece adds the other half. */
   gates(e) { return (GATE_COST[this.gate[this.ea[e]]] + GATE_COST[this.gate[this.eb[e]]]) / 2; }
-  /** Meters each piece counts as, taken from ea to eb and back, for these limits. Worked out once per search setting. */
+  /** Meters each piece counts as, taken from ea to eb and back, for these limits. Past them there is no way through, unless
+      `over`: then a meter costs something at once and more and more the steeper it is. Worked out once per search setting. */
   costs(o) {
-    const key = o.maxUp + '/' + o.maxDown + '/' + !!o.avoidStreets;
+    const key = o.maxUp + '/' + o.maxDown + '/' + !!o.avoidStreets + '/' + !!o.over;
     if (this.costKey === key) return;
     const { ne, slope, length, kind, spot, extra, firstUnmarked } = this, C1 = this.c1 || new Float64Array(ne), C2 = this.c2 || new Float64Array(ne);
     const spotCost = along => { const lim = along > 0 ? o.maxUp : o.maxDown, steep = Math.abs(along); return steep > lim && lim < 1 ? Math.min(1000, 5000 * (steep - lim)) : 0; };
@@ -617,9 +618,9 @@ class Graph {
       for (let q = 0; q < 2; q++) {
         const dir = q ? -1 : 1, s = slope[e] * dir, up = Math.max(0, s), down = Math.max(0, -s);
         let w = Infinity;
-        if (!(up > o.maxUp + 1e-9 || down > o.maxDown + 1e-9)) {
-          const u = up / o.maxUp, d = down / o.maxDown;
-          w = len * kf * (1 + 6 * u * u + 3 * d * d) + fixed + spotCost(spot[e] * dir);
+        if (o.over || !(up > o.maxUp + 1e-9 || down > o.maxDown + 1e-9)) {
+          const u = Math.min(1, up / o.maxUp), d = Math.min(1, down / o.maxDown), past = Math.max(up / o.maxUp, down / o.maxDown) - 1;
+          w = len * kf * (1 + 6 * u * u + 3 * d * d + (o.over && past > 1e-9 ? 4 + 30 * past + 75 * past * past : 0)) + fixed + spotCost(spot[e] * dir);
         }
         (q ? C2 : C1)[e] = w;
       }
@@ -642,27 +643,6 @@ class Graph {
         if (nd < cost[v]) { cost[v] = nd; prevNode[v] = u; prevEdge[v] = e; prevDir[v] = dir; heap.push(nd, 0, v); }
       }
     }
-  }
-  /** The route whose steepest stretch, measured against the limits, is as gentle as possible (then the shortest). */
-  gentlest(from, to, o, back) {
-    const { cost, prevNode, prevEdge, prevDir, off, adjV, adjE, adjD, slope, length } = this, heap = new Heap(), dist = new Float64Array(this.nn).fill(Infinity), sign = back ? -1 : 1;
-    cost.fill(Infinity); prevNode.fill(-1);
-    cost[from] = 0; dist[from] = 0;
-    heap.push(0, 0, from);
-    while (heap.n) {
-      heap.pop();
-      const u = heap.node, w = heap.key, d = heap.tie;
-      if (w > cost[u] || (w === cost[u] && d > dist[u])) continue;
-      if (u === to) break;
-      for (let q = off[u]; q < off[u + 1]; q++) {
-        const e = adjE[q], dir = adjD[q], v = adjV[q], kf = this.factor(e, o);
-        if (kf === Infinity) continue;
-        const sl = slope[e] * dir * sign, r = Math.max(this.kind[e] >= TRAIL ? 3 : this.kind[e] === GAP ? 1.2 : 0, Math.ceil(Math.max(Math.max(0, sl) / o.maxUp, Math.max(0, -sl) / o.maxDown) * 100) / 100);      // a trail is as bad as three times the limit, a street with a sidewalk beside it as a fifth over the limit
-        const nw = Math.max(w, r), nd = d + length[e] * kf + this.gates(e);
-        if (nw < cost[v] || (nw === cost[v] && nd < dist[v])) { cost[v] = nw; dist[v] = nd; prevNode[v] = u; prevEdge[v] = e; prevDir[v] = dir; heap.push(nw, nd, v); }
-      }
-    }
-    return dist[to];
   }
   path(target) {
     if (target < 0 || this.cost[target] === Infinity) return null;
@@ -729,7 +709,8 @@ class Graph {
     for (let i = 0; i < this.nn; i++) if (cost[i] < below && (ila[i] < la0 || ila[i] > la1 || ilo[i] < lo0 || ilo[i] > lo1)) return false;
     return true;
   }
-  /** A route within the limits; else one that starts or ends a little away from the places; else the gentlest one.
+  /** A route within the limits; else one that starts or ends a little away from the places; else the one that comes closest:
+      steep stretches cost more the longer and the steeper they are, so it takes few of them and no absurd way round.
       {more: cost}: a better one may lead through squares this graph does not have; without a cost, any of them. */
   route(from, to, o) {
     this.search([[from, 0]], to, o);
@@ -739,13 +720,10 @@ class Graph {
     if (!this.stays()) { this.search([[to, 0]], -1, o, true); if (!this.stays()) return { more: Infinity }; }
     const r = this.nearby(from, to, o);
     if (r) return r;
-    const far = this.gentlest(from, to, o), worst = this.cost[to];
+    this.search([[from, 0]], to, { ...o, over: true });
     p = this.path(to);
     if (!p) return this.box ? { more: Infinity } : null;
-    const g = this.result(p, 'gentlest', o);
-    if (far > this.wayRound(from, to)) return { more: far };
-    if (!this.stays(worst)) { this.gentlest(to, from, o, true); if (!this.stays(worst)) return { more: Infinity }; }
-    return g;
+    return this.cost[to] <= this.wayRound(from, to) ? this.result(p, 'gentlest', o) : { more: this.cost[to] };
   }
   /** What is within `range` meters of walking, along stretches no steeper than the uphill limit either way, so the same way leads back. */
   reach(start, range, o) {
