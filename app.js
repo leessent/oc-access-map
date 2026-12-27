@@ -320,6 +320,8 @@ function summary(r) {
   for (const e of r.ends || []) if (e.meters > 100) h += line(LF(e.start ? 'No path is mapped for the first %@ from %@.' : 'No path is mapped for the last %@ to %@.', distance(e.meters), e.name), true);
   if (r.trail >= 3) h += line(LF('%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.', distance(r.trail)), true);
   if (r.golf >= 3) h += line(LF('%@ of this route is on a golf cart path. It may not be open to the public.', distance(r.golf)), true);
+  if (r.locked) h += line(r.locked === 1 ? L('Goes through a gate marked private. It may be locked.') : LF('Goes through %ld gates marked private. They may be locked.', r.locked), true);
+  if (r.gates) h += line(r.gates === 1 ? L('Goes through a gate. It may be closed.') : LF('Goes through %ld gates. They may be closed.', r.gates), true);
   if (r.noWalk > 15) h += line(LF('%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.', distance(r.noWalk)), true);
   if (r.unsure > 100) h += line(LF('For %@ of this route it is not known whether the street has a sidewalk.', distance(r.unsure)));
   if (r.steepSpots === 1) h += line(LF(r.steepestSpotUp ? 'Passes a short steep spot over your limit (%@ uphill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.' : 'Passes a short steep spot over your limit (%@ downhill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.', percent(r.steepestSpot)), true);
@@ -392,7 +394,8 @@ function stepWords(r, to) {
     const worst = Math.max(s.up, s.down); let detail = distance(s.meters), raised = false;
     if (worst >= .02) detail += ' · ' + LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
     if (s.cat === 1) { raised = s.curb === 4; detail += ' · ' + L(raised ? 'raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'curb ramp recorded' : s.curb >= 6 ? 'curb ramp likely, not confirmed' : 'curb not recorded'); }
-    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || s.cat === 4 || (s.cat === 2 && s.walk >= 3) };
+    if (s.gate) detail += ' · ' + L(s.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed');
+    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || s.gate === 2 || s.cat === 4 || (s.cat === 2 && s.walk >= 3) };
   });
 }
 const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);
@@ -538,7 +541,7 @@ VIEWS.card = p => {
     h += '<div class="row"><h2 class="grow" style="font-size:20px">' + esc(L('Crossing')) + '</h2>' + closer + '</div><p>' + esc(L(CROSS_NAME[c.type] || 'Type not recorded')) + '</p><p class="row" style="font-weight:600"><span style="width:14px;height:14px;border-radius:50%;border:3px ' + (likely ? 'dashed ' : 'solid ') + color + '"></span>' + esc(L(likely ? CURB_LIKELY : CURB_NAME[c.curb] || 'Curb not recorded')) + '</p><p class="small quiet">' + esc(L(note)) + '</p>' + spotButtons + report(c);
   } else {
     h += '<div class="row"><h2 class="grow" style="font-size:20px">' + esc(L('Short steep spot')) + '</h2>' + closer + '</div><p style="font-weight:600;color:#c22f66">' + esc(LF('%@ over about 10 ft', c.percent.toFixed(1) + '%')) + '</p>' + (c.bearing >= 0 ? '<p class="small" style="font-weight:600">' + esc(L(CLIMBS[Math.round(c.bearing / 45) % 8])) + '</p>' : '') +
-      '<p class="small quiet">' + esc(L('Found in the 2023 lidar points. It may be a curb ramp, a driveway dip or a short ramp. The slope drawn on the map averages it out over 10 m (33 ft).')) + '</p><p class="small quiet">' + esc(L('Steeper than the 1:12 ramp limit if it is real. Worth measuring in person.')) + '</p>' + spotButtons + report(c);
+      '<p class="small quiet">' + esc(L('Found in USGS lidar points. It may be a curb ramp, a driveway dip or a short ramp. The slope drawn on the map averages it out over 10 m (33 ft).')) + '</p><p class="small quiet">' + esc(L('Steeper than the 1:12 ramp limit if it is real. Worth measuring in person.')) + '</p>' + spotButtons + report(c);
   }
   p.innerHTML = h + '</div>';
 };
