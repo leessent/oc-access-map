@@ -1,6 +1,7 @@
 {
 " along %@":" a lo largo de %@",
 "%@ along %@":"%@ por %@",
+"%@ along %@ (a sidewalk runs beside it)":"%@ por %@ (con una acera al lado)",
 "%@ along %@ (no sidewalk mapped)":"%@ por %@ (sin acera en el mapa)",
 "%@ along %@ (no sidewalk seen for %@)":"%@ por %@ (no se vio acera en %@)",
 "%@ along %@ (no sidewalk seen)":"%@ por %@ (no se vio acera)",
@@ -9,6 +10,7 @@
 "%@ mi":"%@ mi",
 "%@ of it is over your limits, up to %@.":"%@ superan tus límites, hasta %@.",
 "%@ of this route is on a golf cart path. It may not be open to the public.":"%@ de esta ruta van por un camino para carritos de golf. Puede no estar abierto al público.",
+"%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.":"%@ de esta ruta van por una calle que tiene una acera al lado. Allí la acera supera tus límites o tiene un hueco en el mapa, así que mírala primero.",
 "%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.":"%@ de esta ruta van por un camino sin pavimentar o un sendero de tierra. Puede ser difícil o imposible pasar en silla de ruedas.",
 "%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.":"%@ de esta ruta van por calles donde no se vio acera. Es posible que tengas que compartir la calzada con los autos.",
 "%@ on %@%@":"%@ por %@%@",

@@ -1,6 +1,7 @@
 {
 " along %@":"%@ ",
 "%@ along %@":"%1$@, %2$@ 따라 이동",
+"%@ along %@ (a sidewalk runs beside it)":"%1$@, %2$@ 따라 이동 (옆에 인도가 있음)",
 "%@ along %@ (no sidewalk mapped)":"%1$@, %2$@ 따라 이동 (지도에 인도 없음)",
 "%@ along %@ (no sidewalk seen for %@)":"%1$@, %2$@ 따라 이동 (%3$@ 동안 인도가 보이지 않음)",
 "%@ along %@ (no sidewalk seen)":"%1$@, %2$@ 따라 이동 (인도가 보이지 않음)",
@@ -9,6 +10,7 @@
 "%@ mi":"%@마일",
 "%@ of it is over your limits, up to %@.":"이 중 %@가 한도를 넘습니다 (최대 %@).",
 "%@ of this route is on a golf cart path. It may not be open to the public.":"이 경로 중 %@은(는) 골프 카트 길입니다. 일반인에게 개방되지 않은 길일 수 있습니다.",
+"%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.":"이 경로 중 %@은(는) 옆에 인도가 있는 도로입니다. 그 인도는 한계를 넘거나 지도에서 끊겨 있으니 먼저 확인하세요.",
 "%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.":"이 경로 중 %@은(는) 비포장길 또는 산길입니다. 휠체어로 지나가기 어렵거나 불가능할 수 있습니다.",
 "%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.":"이 경로 중 %@은(는) 인도가 보이지 않는 도로입니다. 차도로 가야 할 수 있습니다.",
 "%@ on %@%@":"%1$@, %3$@%2$@ 따라 이동",

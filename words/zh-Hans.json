@@ -1,6 +1,7 @@
 {
 " along %@":"%@ ",
 "%@ along %@":"%1$@，沿 %2$@ 前行",
+"%@ along %@ (a sidewalk runs beside it)":"%1$@，沿 %2$@ 前行（旁边有人行道）",
 "%@ along %@ (no sidewalk mapped)":"%1$@，沿 %2$@ 前行（地图上没有人行道）",
 "%@ along %@ (no sidewalk seen for %@)":"%1$@，沿 %2$@ 前行（其中 %3$@ 未见人行道）",
 "%@ along %@ (no sidewalk seen)":"%1$@，沿 %2$@ 前行（未见人行道）",
@@ -9,6 +10,7 @@
 "%@ mi":"%@ 英里",
 "%@ of it is over your limits, up to %@.":"其中 %@ 超过您的上限，最高 %@。",
 "%@ of this route is on a golf cart path. It may not be open to the public.":"本路线有 %@ 是高尔夫球车道，可能不对公众开放。",
+"%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.":"本路线有 %@ 走在旁边有人行道的道路上。该处人行道超出您的限度，或在地图上不连续，请先查看。",
 "%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.":"本路线有 %@ 是未铺路面的小路或步道，轮椅可能很难或无法通过。",
 "%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.":"本路线有 %@ 的道路未见人行道，您可能需要与车辆共用路面。",
 "%@ on %@%@":"%1$@，沿 %3$@%2$@前行",

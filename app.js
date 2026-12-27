@@ -323,6 +323,7 @@ function summary(r) {
   if (r.locked) h += line(r.locked === 1 ? L('Goes through a gate marked private. It may be locked.') : LF('Goes through %ld gates marked private. They may be locked.', r.locked), true);
   if (r.gates) h += line(r.gates === 1 ? L('Goes through a gate. It may be closed.') : LF('Goes through %ld gates. They may be closed.', r.gates), true);
   if (r.noWalk > 15) h += line(LF('%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.', distance(r.noWalk)), true);
+  if (r.beside > 40) h += line(LF('%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.', distance(r.beside)), true);
   if (r.unsure > 100) h += line(LF('For %@ of this route it is not known whether the street has a sidewalk.', distance(r.unsure)));
   if (r.steepSpots === 1) h += line(LF(r.steepestSpotUp ? 'Passes a short steep spot over your limit (%@ uphill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.' : 'Passes a short steep spot over your limit (%@ downhill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.', percent(r.steepestSpot)), true);
   else if (r.steepSpots) h += line(LF('Passes %ld short steep spots over your limit (up to %@ across about 10 ft). They may be curb ramps or driveway dips. Check them in person.', r.steepSpots, percent(r.steepestSpot)), true);
@@ -389,13 +390,13 @@ function stepWords(r, to) {
     let text, ic = s.first ? 'chair' : arrow;
     if (s.cat === 1) { text = s.name ? LF('Cross %@', s.name) : L('Cross the street'); ic = 'cross'; }
     else if (s.cat === 0 || s.cat === 4) text = s.first ? LF('%@ on %@%@', head, way, along) : s.turn ? LF('%@ onto %@%@', L(turn), way, along) : LF('Continue on %@%@', way, along);
-    else if (s.cat === 2) { const go = s.first ? head : L(turn), road = s.name || L('the street'); text = s.walk === 4 ? LF('%@ along %@ (no sidewalk seen for %@)', go, road, distance(s.bare)) : LF(['%@ along %@ (no sidewalk mapped)', '%@ along %@', '%@ along %@ (sidewalk likely)', '%@ along %@ (no sidewalk seen)'][s.walk], go, road); }
+    else if (s.cat === 2) { const go = s.first ? head : L(turn), road = s.name || L('the street'); text = s.walk === 4 ? LF('%@ along %@ (no sidewalk seen for %@)', go, road, distance(s.bare)) : LF(['%@ along %@ (no sidewalk mapped)', '%@ along %@', '%@ along %@ (sidewalk likely)', '%@ along %@ (no sidewalk seen)', '', '%@ along %@ (a sidewalk runs beside it)'][s.walk], go, road); }
     else text = LF('%@ through the driveway or parking aisle', s.first ? head : L(turn));
     const worst = Math.max(s.up, s.down); let detail = distance(s.meters), raised = false;
     if (worst >= .02) detail += ' · ' + LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
     if (s.cat === 1) { raised = s.curb === 4; detail += ' · ' + L(raised ? 'raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'curb ramp recorded' : s.curb >= 6 ? 'curb ramp likely, not confirmed' : 'curb not recorded'); }
     if (s.gate) detail += ' · ' + L(s.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed');
-    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || s.gate === 2 || s.cat === 4 || (s.cat === 2 && s.walk >= 3) };
+    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || s.gate === 2 || s.cat === 4 || (s.cat === 2 && (s.walk === 3 || s.walk === 4)) };
   });
 }
 const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);

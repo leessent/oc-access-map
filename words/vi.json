@@ -1,6 +1,7 @@
 {
 " along %@":" dọc theo %@",
 "%@ along %@":"%@ dọc theo %@",
+"%@ along %@ (a sidewalk runs beside it)":"%@ dọc theo %@ (có vỉa hè bên cạnh)",
 "%@ along %@ (no sidewalk mapped)":"%@ dọc theo %@ (chưa có vỉa hè trên bản đồ)",
 "%@ along %@ (no sidewalk seen for %@)":"%@ dọc theo %@ (không thấy vỉa hè trong %@)",
 "%@ along %@ (no sidewalk seen)":"%@ dọc theo %@ (không thấy vỉa hè)",
@@ -9,6 +10,7 @@
 "%@ mi":"%@ dặm",
 "%@ of it is over your limits, up to %@.":"%@ vượt giới hạn của bạn, tới %@.",
 "%@ of this route is on a golf cart path. It may not be open to the public.":"%@ của lộ trình này đi trên đường xe golf. Đường này có thể không mở cho công chúng.",
+"%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.":"%@ của lộ trình này đi trên đường có vỉa hè bên cạnh. Vỉa hè ở đó vượt giới hạn của bạn hoặc bị ngắt quãng trên bản đồ, nên hãy xem trước.",
 "%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.":"%@ của lộ trình này đi trên lối đi chưa lát hoặc đường mòn. Xe lăn có thể khó hoặc không đi được.",
 "%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.":"%@ của lộ trình này đi trên đường không thấy vỉa hè. Bạn có thể phải đi chung đường với xe hơi.",
 "%@ on %@%@":"%@ trên %@%@",
