@@ -141,6 +141,17 @@ function gradeLabel(text, color) {
   });
 }
 
+/** What the arrow on a tapped slope means, in a white label: "7.4% uphill". */
+function saysLabel(text) {
+  const f = '700 13.5px ' + FONT.join(','), c = document.createElement('canvas').getContext('2d'); c.font = f;
+  const w = Math.ceil(c.measureText(text).width) + 20, E = 4, H = 27;
+  return drawn(w + 2 * E, H + 2 * E, g => {
+    g.beginPath(); g.roundRect ? g.roundRect(E, E, w, H, H / 2) : g.rect(E, E, w, H);
+    g.save(); g.shadowColor = 'rgba(20,38,58,.32)'; g.shadowBlur = 4; g.shadowOffsetY = 1; g.fillStyle = '#fff'; g.fill(); g.restore();
+    g.fillStyle = NAVY; g.font = f; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, E + w / 2, E + H / 2 + .5);
+  });
+}
+
 /* ---------- the map ---------- */
 const NONE = { type: 'FeatureCollection', features: [] };
 const feature = (type, coordinates, properties) => ({ type: 'Feature', properties: properties || {}, geometry: { type, coordinates } });
@@ -206,11 +217,12 @@ class AccessMap {
       { id: 'spots', type: 'circle', source: 'slope', 'source-layer': 'spot', minzoom: 15.4, paint: { 'circle-radius': zoomed(16.8, 2.75, 17.2, 3.75), 'circle-color': '#e0457b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } },
       icons('grades', 'grade', { 'icon-allow-overlap': false, 'icon-anchor': 'bottom', 'icon-offset': [0, 4], 'icon-padding': 6, 'symbol-sort-key': ['get', 's'] }),
       icons('dot', 'dot', { 'icon-ignore-placement': true }),
+      { id: 'mark-says', type: 'symbol', source: 'mark', filter: ['has', 'says'], layout: { 'icon-image': ['get', 'i'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': ['get', 'says'], 'icon-offset': ['match', ['get', 'says'], 'left', ['literal', [15, 0]], 'right', ['literal', [-15, 0]], 'bottom', ['literal', [0, -14]], ['literal', [0, 14]]] } },
       icons('mark', 'mark', { 'icon-rotate': ['coalesce', ['get', 'r'], 0], 'icon-rotation-alignment': 'map', 'icon-ignore-placement': true }),
       { id: 'near', type: 'circle', source: 'me', filter: ['==', ['get', 'k'], 'near'], paint: { 'circle-color': '#1a73e8', 'circle-opacity': .13, 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 8, ['/', ['get', 'm'], 254], 20, ['*', ['get', 'm'], 16.12]] } },
       icons('me', 'me', { 'icon-rotate': ['coalesce', ['get', 'r'], 0], 'icon-rotation-alignment': 'map', 'icon-ignore-placement': true }),
       icons('ends', 'ends', { 'icon-anchor': 'bottom', 'icon-offset': [0, 3], 'symbol-z-order': 'source' })
-    ].map(l => l.id === 'me' ? Object.assign(l, { filter: ['has', 'i'] }) : l.id === 'mark' ? Object.assign(l, { filter: ['==', ['geometry-type'], 'Point'] }) : l);
+    ].map(l => l.id === 'me' ? Object.assign(l, { filter: ['has', 'i'] }) : l.id === 'mark' ? Object.assign(l, { filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'says']]] }) : l);
   }
   colors(ramp, first = 0) { return ['match', ['get', 'b'], ...ramp.colors.flatMap((c, i) => [first + i, c]), RAMP.OVER]; }
   farColors(ramp) { return ['match', ['get', 'q'], ...Array.from({ length: 41 }, (_, q) => [q, ramp.color(q / 200)]).flat(), 41, RAMP.STEPS, RAMP.NONE]; }
@@ -293,14 +305,28 @@ class AccessMap {
   fitRoute(o) { if (this.routeBox) { const r = this.room(26); r.top += 22; r.right += this.pad.left > 100 ? 14 : 50; this.fit(this.routeBox, Object.assign({ room: r }, o)); } }
   showEnds(a, b) { this.set('ends', all([a && feature('Point', [a.lon, a.lat], { i: 'pin-a' }), b && feature('Point', [b.lon, b.lat], { i: 'pin-b' })].filter(Boolean))); }
   showDot(p) { this.set('dot', p ? feature('Point', p, { i: 'here' }) : NONE); }
-  /** The piece, crossing or steep spot a card is about: on a slope an arrow that points uphill. */
-  showMark(m) {
+  /** The piece, crossing or steep spot a card is about: on a slope an arrow that points uphill, and beside it what that means ("7.4% uphill"). */
+  showMark(m, says) {
+    this.marked = null;
     if (!m) { this.set('mark', NONE); return; }
     if (m.line) {
       const [a, b] = m.line, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], up = Math.abs(m.slope) >= .005, k = m.slope > 0 ? 1 : -1;
-      const r = Math.atan2((b[0] - a[0]) * k * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * k) * 180 / Math.PI;
-      this.set('mark', all([feature('LineString', m.line), feature('Point', mid, { i: up ? 'tap-up' : 'tap-ring', r: up ? r : 0 })]));
+      const r = Math.atan2((b[0] - a[0]) * k * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * k) * 180 / Math.PI, f = [feature('LineString', m.line), feature('Point', mid, { i: up ? 'tap-up' : 'tap-ring', r: up ? r : 0 })];
+      if (up && says) {
+        const id = 'says' + says; let img = this.map.getImage(id);
+        if (!img) { const d = saysLabel(says); this.map.addImage(id, d, { pixelRatio: PR }); img = { data: d }; }
+        this.marked = { f, a, b, mid, id, w: img.data.width / PR, side: '' };
+        this.besideMark();
+      } else this.set('mark', all(f));
     } else this.set('mark', feature('Point', [m.lon, m.lat], { i: 'tap-ring' }));
+  }
+  /** Those words go beside the arrow, off the line it is on and inside the part of the map that shows. */
+  besideMark() {
+    const m = this.marked; if (!m) return;
+    const a = this.map.project(m.a), b = this.map.project(m.b), c = this.map.project(m.mid), p = this.pad, across = Math.abs(b.x - a.x) > Math.abs(b.y - a.y);
+    const side = across ? (c.y - 54 > p.top ? 'bottom' : 'top') : c.x + 20 + m.w < this.map.getContainer().clientWidth - p.right - 6 ? 'left' : 'right';      // the side of the words that is next to the arrow
+    if (side === m.side) return;
+    m.side = side; this.set('mark', all(m.f.concat([feature('Point', m.mid, { i: m.id, says: side })])));
   }
   showReach(a) {
     if (!a) { this.set('reach', NONE); return; }
@@ -336,6 +362,6 @@ class AccessMap {
     m.on('touchmove', e => { if (from && Math.hypot(e.point.x - from.x, e.point.y - from.y) > 9) off(); });
     for (const k of ['touchend', 'touchcancel', 'zoomstart', 'dragstart']) m.on(k, off);
     m.on('dragstart', () => o.drag && o.drag());
-    m.on('moveend', () => o.moved && o.moved());
+    m.on('moveend', () => { this.besideMark(); if (o.moved) o.moved(); });
   }
 }
