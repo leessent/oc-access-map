@@ -188,6 +188,7 @@ class AccessMap {
       { id: 'far', type: 'line', source: 'far', 'source-layer': 'far', maxzoom: 13.7, layout: round, paint: { 'line-color': this.farColors(ramp), 'line-width': zoomed(11, .85, 12, 1.15, 13, 1.35), 'line-opacity': zoomed(13.3, 1, 13.7, 0) } },
       line('none', ['==', ['get', 'b'], 22], { 'line-color': RAMP.NONE, 'line-width': width(.55) }),
       line('trail', ['==', ['get', 'b'], 23], { 'line-color': RAMP.TRAIL, 'line-width': width(.5), 'line-dasharray': [2.6, 2] }, { 'line-cap': 'butt' }),
+      line('blank', ['==', ['get', 'b'], 45], { 'line-color': RAMP.BLANK, 'line-width': width(.8) }),       // slope not known yet
       line('slope-thin', ['all', ['>=', ['get', 'b'], 24], ['<', ['get', 'b'], 44]], { 'line-color': this.colors(ramp, 24), 'line-width': width(.5) }),       // no sidewalk seen
       line('slope', ['<', ['get', 'b'], 20], { 'line-color': this.colors(ramp), 'line-width': width(1) }),
       line('steps', ['==', ['get', 'b'], 21], { 'line-color': RAMP.STEPS, 'line-width': width(1), 'line-dasharray': [.7, .7] }, { 'line-cap': 'butt' }),
@@ -273,9 +274,9 @@ class AccessMap {
   showRoute(r, up, down) {
     if (!r) { this.set('route', NONE); this.set('grade', NONE); this.routeBox = null; return; }
     const ramp = new RAMP.RouteRamp(up / 100, down / 100), f = [feature('LineString', r.line, { k: 'way', c: r.kind === 'gentlest' ? '#c25e00' : '#203f8c' })], n = r.line.length;
-    const rough = j => r.kinds[j - 1] >= 10, bin = j => rough(j) ? -1 : ramp.bin(r.slope[j]);      // an unpaved stretch is brown
+    const rough = j => r.kinds[j - 1] >= 10, blank = j => r.blanks && r.blanks[j - 1], bin = j => rough(j) ? -1 : blank(j) ? -2 : ramp.bin(r.slope[j]);      // an unpaved stretch is brown, one whose slope is not known gray
     for (let j = 1, from = 1; j < n; j++) if (j === n - 1 || bin(j + 1) !== bin(j)) {
-      f.push(feature('LineString', r.line.slice(from - 1, j + 1), { k: 'slope', c: rough(j) ? RAMP.ROUGH : ramp.color(r.slope[j]) })); from = j + 1;
+      f.push(feature('LineString', r.line.slice(from - 1, j + 1), { k: 'slope', c: rough(j) ? RAMP.ROUGH : blank(j) ? RAMP.BLANK_LIGHT : ramp.color(r.slope[j]) })); from = j + 1;
     }
     const ends = (r.ends || []).map(e => e.line);
     for (const g of [...r.gaps, ...ends]) if (g.length > 1) f.push(feature('LineString', g, { k: 'gap' }));
