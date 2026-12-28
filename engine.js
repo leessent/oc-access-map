@@ -942,13 +942,15 @@ function curbsOf(r, squares) {
 }
 
 /* ---------- street names, for the steps ---------- */
-const roadsP = new Map(), RC = 0.001;
+const roadsP = new Map(), RC = 0.001, ON_TRAIL = 5;
 class Roads {
   constructor(buffer) {
     const v = new DataView(buffer), nn = v.getUint32(4, true), nr = v.getUint32(8, true), np = v.getUint32(12, true), bla = v.getInt32(16, true), blo = v.getInt32(20, true), text = new TextDecoder();
     let o = 24;
     this.names = [];
     for (let i = 0; i < nn; i++) { const l = v.getUint16(o, true); this.names.push(text.decode(new Uint8Array(buffer, o + 2, l))); o += 2 + l; }
+    this.trail = this.names.map(n => n[0] === '~');            // the name of a trail or a walkway, which only counts on it
+    this.names = this.names.map(n => n[0] === '~' ? n.slice(1) : n);
     const nameOf = i => v.getUint16(o + 2 * i, true), counts = o + 2 * nr, deltas = counts + 4 * nr;
     this.lat = new Float64Array(np); this.lon = new Float64Array(np); this.seg = new Int32Array(np).fill(-1); this.cells = new Map();
     for (let r = 0, k = 0; r < nr; r++) {
@@ -975,8 +977,8 @@ class Roads {
         if (k === best) continue;
         const ax = (this.lon[k] - lo) * kx, ay = (this.lat[k] - la) * ky, dx = (this.lon[k + 1] - this.lon[k]) * kx, dy = (this.lat[k + 1] - this.lat[k]) * ky, l2 = dx * dx + dy * dy;
         if (!(l2 > 0.01)) continue;
-        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)), d = Math.hypot(ax + t * dx, ay + t * dy);
-        if (!(d <= meters && d < bestD)) continue;
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)), d = Math.hypot(ax + t * dx, ay + t * dy), trail = this.trail[this.seg[k]];
+        if (!(d <= (trail ? ON_TRAIL : meters) && d < bestD) || trail && !parallel) continue;
         let diff = Math.abs((Math.atan2(dx, dy) / RAD - bearing) % 180);
         if (diff > 90) diff = 180 - diff;      // streets have no direction
         if (parallel ? diff <= 30 : diff >= 45) { best = k; bestD = d; }
@@ -1170,7 +1172,7 @@ async function reach({ lat, lon, miles, limit, avoidStreets, exact }) {
 }
 
 /* ---------- places, streets and addresses ---------- */
-const OPTIONAL = new Set(['the', 'a', 'an', 'of', 'at', 'in', 'on', 'oc', 'ca', 'mall', 'plaza', 'center', 'centre', 'shopping', 'store', 'shop', 'hospital', 'dealer', 'dealership', 'company', 'inc', 'co']);
+const OPTIONAL = new Set(['the', 'a', 'an', 'and', 'of', 'at', 'in', 'on', 'oc', 'ca', 'mall', 'plaza', 'center', 'centre', 'shopping', 'store', 'shop', 'hospital', 'dealer', 'dealership', 'company', 'inc', 'co']);
 const SAME = { saint: 'st', mount: 'mt' }, STREET_KIND = 250, VILLAGE_KIND = 251;
 function searchKey(s) {
   const out = s.normalize('NFD').replace(/[\p{M}'’‘ʼ`]+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -1187,7 +1189,19 @@ const OTHER = {
   first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th',
 };
 const WAY = { n: 'north', s: 'south', e: 'east', w: 'west' }, DIRECTION = new Set([...Object.keys(WAY), ...Object.values(WAY)]);
+/** "restrooms", "churches", "libraries": the word for one of them. */
+const single = w => w.length < 4 || !w.endsWith('s') || w.endsWith('ss') ? w : w.endsWith('ies') ? w.slice(0, -3) + 'y' : /(ch|sh|x)es$/.test(w) ? w.slice(0, -2) : w.slice(0, -1);
+const NAMED = 5000;                              // a neighborhood reaches this far from its middle, in meters
 const NUMBER = /^\p{N}/u, starts = (key, t) => key.startsWith(t) || key.includes(' ' + t), has = (key, words) => (' ' + key + ' ').includes(' ' + words + ' ');
+/** "3131,3141" and "201-225" stand for several house numbers. */
+function isNumber(text, number) {
+  if (text === number) return true;
+  return /[,;&/-]/.test(text) && text.split(/[,;&/]/).some(part => {
+    const r = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(part);
+    return r ? +r[1] <= +number && +number <= +r[2] && ((r[2] - r[1]) % 2 !== 0 || (number - r[1]) % 2 === 0) : part.trim() === number;
+  });
+}
+const GENERIC = new Set([...Object.keys(FULL), ...Object.values(FULL), ...Object.keys(SHORT), ...Object.values(SHORT)]);
 /** Many names as one row of text, each after a space and before a line end, so a single pass finds a word in all of them. */
 class NameRow {
   constructor(keys) {
@@ -1229,16 +1243,21 @@ class Places {
     this.streets = []; for (let i = 0; i < ns; i++) this.streets.push(s16());
     this.start = ints(Uint32Array, ns + 1); this.ala = ints(Int32Array, na); this.alo = ints(Int32Array, na); this.numOff = ints(Uint32Array, na + 1); this.numBytes = ints(Uint8Array, this.numOff[na]);
     const n = np + nf + nv;
+    this.also = new Array(n).fill(null);         // what else people call it: "dmv", "train station"
+    this.big = new Uint8Array(n);                // hospitals, colleges, malls, stations...
+    this.wheel = new Uint8Array(n);              // recorded for wheelchairs: 1 accessible, 2 partly, 3 not
     this.names = new Array(n); this.kinds = new Uint8Array(n); this.la = new Int32Array(n); this.lo = new Int32Array(n);
     for (let i = 0; i < n; i++) {
-      this.names[i] = s16();
-      this.kinds[i] = i < np ? v.getUint8(o++) : i < np + nf ? STREET_KIND : VILLAGE_KIND;
+      const s = s16(), tab = s.indexOf('\t');
+      this.names[i] = tab < 0 ? s : s.slice(0, tab);
+      if (tab >= 0) this.also[i] = s.slice(tab + 1).split(';');          // written the way searchKey writes them
+      if (i < np) { const k = v.getUint8(o++); this.kinds[i] = k & 15; this.wheel[i] = k >> 4 & 3; this.big[i] = k >> 7; } else this.kinds[i] = i < np + nf ? STREET_KIND : VILLAGE_KIND;
       this.la[i] = v.getInt32(o, true); this.lo[i] = v.getInt32(o + 4, true); o += 8;
     }
     this.streetKeys = this.streets.map(searchKey); this.keys = this.names.map(searchKey); this.outlines = outlines;
     this.villages = [];
     for (let i = np + nf; i < n; i++) this.villages.push([this.names[i], this.la[i] / 1e5, this.lo[i] / 1e5]);
-    this.nameRow = new NameRow(this.keys); this.streetRow = new NameRow(this.streetKeys);
+    this.nameRow = new NameRow(this.keys.map((k, i) => this.also[i] ? k + ' ' + this.also[i].join(' ') : k)); this.streetRow = new NameRow(this.streetKeys);
     this.areaKeys = new Set([...outlines.flatMap(o => [o.d, ...o.d.split(', ')]), ...this.villages.map(p => p[0])].map(searchKey));
     for (const o of outlines) {                // south, north, west and east end, to pass over far areas quickly
       o.box = [Infinity, -Infinity, Infinity, -Infinity];
@@ -1278,10 +1297,14 @@ class Places {
       const i = tokens.findIndex((t, k) => k >= 2 && ['apt', 'suite', 'ste', 'unit', 'bldg'].includes(t));
       if (i > 0) tokens.splice(i, 2);
     }
+    // "restroom near me", "nearest pharmacy"
+    if (tokens.length > 2 && tokens[tokens.length - 2] === 'near' && tokens[tokens.length - 1] === 'me') tokens.splice(-2);
+    else if (tokens.length > 1 && /^(nearby|near)$/.test(tokens[tokens.length - 1])) tokens.pop();
+    if (tokens.length > 1 && /^(nearest|closest)$/.test(tokens[0])) tokens.shift();
     if (!tokens.length) return [];
     const i = tokens.indexOf('pch'), own = this.find(tokens, near, limit);
     if (i < 0) return own;
-    const hits = this.find([...tokens.slice(0, i), 'pacific', 'coast', 'highway', ...tokens.slice(i + 1)], near, limit);
+    const hits = this.find([...tokens.slice(0, i), 'coast', 'highway', ...tokens.slice(i + 1)], near, limit);
     return [...hits, ...own.filter(h => !hits.some(o => o.id === h.id))].slice(0, limit);
   }
   /** Everything with all of the words. The last ones may also name the city, "1201 n main st santa ana" or "costco tustin",
@@ -1290,7 +1313,7 @@ class Places {
   find(tokens, near, limit, about) {
     const numbered = tokens.length > 1 && NUMBER.test(tokens[0]);
     const words = tokens.map((t, i) => {
-      const way = i < tokens.length - 1 ? WAY[t] : null, forms = way ? [t, way] : OTHER[t] ? [t, OTHER[t]] : [t];      // the "s" of "s main st" is South, not the S of Street
+      const way = i < tokens.length - 1 ? WAY[t] : null, forms = way ? [t, way] : OTHER[t] ? [t, OTHER[t]] : single(t) !== t ? [t, single(t)] : [t];      // the "s" of "s main st" is South, not the S of Street
       return { text: t, long: way || FULL[t] || SHORT[t] || t, optional: OPTIONAL.has(t), names: this.nameRow.having(forms, !!way), streets: numbered && i ? this.streetRow.having(forms, !!way) : null };
     });
     let hits = [];
@@ -1314,13 +1337,43 @@ class Places {
     }
     return hits.slice(0, limit);
   }
-  /** No such house number on the map: the closest ones on that street, then the street itself. */
+  /** No such house number on the map: the same number just over the city limit, or else the closest ones on that street, then the street itself. */
   closest(query, near) {
     const tokens = searchKey(query.replace(/#.*/, '')).split(' ').filter(Boolean);
     while (tokens.length > 1 && /^(ca|california|usa|us|\d{5}|\d{9})$/.test(tokens[tokens.length - 1])) tokens.pop();
-    if (tokens.length < 2 || !/^\d+$/.test(tokens[0])) return [];
-    return [...this.find(tokens, near, 25, +tokens[0]).filter(h => h.kind === 'address').slice(0, 4), ...this.find(tokens.slice(1), near, 25).filter(h => h.kind === 'street').slice(0, 4)];
+    if (tokens.length < 2) return [];
+    if (!/^\d+$/.test(tokens[0])) {              // "dmv laguna hills": none in that city, so the ones closest to it
+      for (let cut = Math.min(3, tokens.length - 1); cut; cut--) {
+        const at = this.middle(tokens.slice(-cut));
+        if (!at) continue;
+        const list = this.find(tokens.slice(0, -cut), at, 25).slice(0, 5);
+        if (list.length) return list.map(h => ({ ...h, meters: near ? distance(near.lat, near.lon, h.lat, h.lon) : h.meters }));
+      }
+      return [];
+    }
+    const number = +tokens[0], houses = (words, off) => this.find(words, near, 25, off && { number, off }).filter(h => h.kind === 'address').slice(0, 4);
+    let found = houses(tokens, 100), rest = tokens;
+    for (let cut = 1; cut <= 3 && cut < tokens.length - 1; cut++) if (this.isArea(tokens.slice(-cut), true)) rest = tokens.slice(0, -cut);
+    if (!found.length && rest !== tokens) found = houses(rest);
+    if (!found.length) found = houses(tokens, 500);
+    if (!found.length && rest !== tokens) found = houses(rest, 100);
+    let streets = this.find(tokens.slice(1), near, 25).filter(h => h.kind === 'street');
+    if (!streets.length && rest !== tokens) streets = this.find(rest.slice(1), near, 25).filter(h => h.kind === 'street');
+    return [...found, ...streets.slice(0, 4)];
   }
+  /** The neighborhoods with this name: "corona del mar" on an envelope is a part of Newport Beach. A city's own name is not one. */
+  named(words) {
+    if (!words.length) return [];
+    const q = words.join(' ');
+    return this.outlines.some(o => searchKey(o.d) === q) ? [] : this.villages.filter(v => searchKey(v[0]) === q);
+  }
+  /** The middle of a city or a neighborhood with this name, or null. */
+  middle(words) {
+    const q = words.join(' '), city = this.names.findIndex((n, i) => this.kinds[i] < this.types.length && this.types[this.kinds[i]] === 'city' && this.keys[i] === q), v = city < 0 && this.villages.find(v => searchKey(v[0]) === q);
+    return city >= 0 ? { lat: this.la[city] / 1e5, lon: this.lo[city] / 1e5 } : v ? { lat: v[1], lon: v[2] } : null;
+  }
+  /** How far it is from the middle of the closest one of them. */
+  toward(villages, la, lo) { let m = Infinity; for (const v of villages) m = Math.min(m, distance(v[1], v[2], la, lo)); return m; }
   /** Whether these words name a city or a neighborhood of the map; with `whole`, its full name. */
   isArea(words, whole) {
     if (whole) return this.areaKeys.has(words.join(' '));
@@ -1330,32 +1383,36 @@ class Places {
   /** `plain`: a direction was left out, so "1201 s main st" must not end up at 1201 North Main Street. */
   hits(words, city, plain, near, limit, about) {
     if (city.length && words.every(w => w.optional)) return [];
-    const away = (la, lo) => near ? distance(near.lat, near.lon, la, lo) : 0, turned = k => plain && DIRECTION.has(k.split(' ', 1)[0]);
-    const inCity = (la, lo) => { if (!city.length) return true; const k = searchKey(this.area(la, lo)); return city.every(t => starts(k, t)); };
+    const named = this.named(city), turned = k => plain && DIRECTION.has(k.split(' ', 1)[0]);
+    const away = (la, lo) => { const v = this.toward(named, la, lo); return v < NAMED ? v : near ? distance(near.lat, near.lon, la, lo) : 0; };
+    const inCity = (la, lo) => { if (!city.length) return true; const k = searchKey(this.area(la, lo)); return city.every(t => starts(k, t)) || this.toward(named, la, lo) < NAMED; };
     const hits = [];
-    if (words.length >= 2 && NUMBER.test(words[0].text)) {       // "120 meander": a house number, then the street
-      const number = words[0].text, list = [];
-      for (const s of matches(words.slice(1), 'streets')) {
+    if (words.length >= 2 && NUMBER.test(words[0].text) && !(plain && words.slice(1).every(w => GENERIC.has(w.text)))) {       // "120 meander": a house number, then the street; without its directions "222 n east st" would be any street
+      const number = words[0].text, list = [], way = words.slice(1), whole = matches(way.map(w => ({ ...w, optional: false })), 'streets');      // Center Avenue is not just any avenue
+      for (const s of whole.length ? whole : matches(way, 'streets')) {
         if (turned(this.streetKeys[s])) continue;
         for (let a = this.start[s]; a < this.start[s + 1]; a++) {
           let off = 0;
-          if (about) { off = Math.abs(parseInt(this.number(a), 10) - about); if (!(off <= 100)) continue; }
-          else if (this.numOff[a + 1] - this.numOff[a] !== number.length || this.number(a).toLowerCase() !== number) continue;
+          if (about) { off = Math.abs(parseInt(this.number(a), 10) - about.number); if (!(off <= about.off)) continue; }
+          else { const l = this.numOff[a + 1] - this.numOff[a]; if (l < number.length || !isNumber(this.number(a).toLowerCase(), number)) continue; }
           const la = this.ala[a] / 1e5, lo = this.alo[a] / 1e5;
           if (inCity(la, lo)) list.push({ off, m: away(la, lo), a, s, la, lo });
         }
       }
       list.sort((a, b) => a.off - b.off || a.m - b.m || a.a - b.a);
-      for (const f of list.slice(0, limit)) hits.push({ id: -1 - f.a, title: this.number(f.a) + ' ' + this.streets[f.s], kind: 'address', area: this.area(f.la, f.lo), meters: f.m, lat: f.la, lon: f.lo });
+      for (const f of list.slice(0, limit)) hits.push({ id: -1 - f.a, title: (about || !/[,;&/-]/.test(this.number(f.a)) ? this.number(f.a) : number.toUpperCase()) + ' ' + this.streets[f.s], kind: 'address', area: this.area(f.la, f.lo), meters: f.m, lat: f.la, lon: f.lo });
       if (hits.length >= limit) return hits;
     }
-    const q = words.map(w => w.text).join(' '), long = words.map(w => w.long).join(' '), found = [];       // places, named streets and villages
+    const q = words.map(w => w.text).join(' '), long = words.map(w => w.long).join(' '), one = words.map((w, i) => i === words.length - 1 ? single(w.text) : w.text).join(' '), found = [];       // places, named streets and villages
     for (const i of matches(words, 'names')) {
       const k = this.keys[i], la = this.la[i] / 1e5, lo = this.lo[i] / 1e5, kind = this.kinds[i];
       if (turned(k) || !inCity(la, lo)) continue;
       // first by how well the name fits, then by distance, with a small head start for neighborhoods, schools, parks and shopping centers and for shorter names (the school before the school's sports field)
-      const rank = k === q || k === long ? 0 : k.startsWith(q) || k.startsWith(long) || has(k, q) || has(k, long) ? 1 : 2, m = away(la, lo), late = kind === VILLAGE_KIND ? 0 : kind === STREET_KIND ? 4 : ['school', 'park', 'center'].includes(this.types[kind]) ? 1 : 2;
-      found.push({ rank, i, m, far: m + 400 * late + 40 * Math.max(0, k.length - q.length) });
+      // what else it is called counts like the name ("dmv", "gas station"), and a well-known place comes before the small ones near it
+      const also = this.also[i], called = also && (also.includes(q) || also.includes(one)), own = k === q || k === long;
+      const rank = own || called ? 0 : k.startsWith(q) || k.startsWith(long) || has(k, q) || has(k, long) || also && also.some(a => a.startsWith(q) || has(a, q)) ? 1 : 2;
+      const type = kind < this.types.length ? this.types[kind] : '', m = away(la, lo), late = kind === VILLAGE_KIND || type === 'city' ? 0 : kind === STREET_KIND ? 4 : ['school', 'park', 'center', 'station'].includes(type) ? 1 : type === 'stop' ? 3 : 2;
+      found.push({ rank, i, m, far: m + 400 * late + (called && !own ? 0 : 40 * Math.max(0, k.length - q.length)) - (rank && this.big[i] ? 6000 : 0) - (own && type === 'city' ? 1e7 : 0) });
     }
     found.sort((a, b) => a.rank - b.rank || a.far - b.far || a.i - b.i);
     const seen = new Map();                    // listed twice, as a point and as a building: shown once
@@ -1364,25 +1421,76 @@ class Places {
       if (twins.some(t => distance(t[0], t[1], la, lo) < 60)) continue;
       twins.push([la, lo]); seen.set(name, twins);
       const kind = this.kinds[i];
-      hits.push({ id: i, title: name, kind: kind === VILLAGE_KIND ? 'area' : kind === STREET_KIND ? 'street' : this.types[kind], area: kind === VILLAGE_KIND ? '' : this.area(la, lo), meters: f.m, lat: la, lon: lo });
+      hits.push({ id: i, title: name, kind: kind === VILLAGE_KIND ? 'area' : kind === STREET_KIND ? 'street' : this.types[kind], area: kind === VILLAGE_KIND ? '' : this.area(la, lo), meters: f.m, lat: la, lon: lo, wheel: this.wheel[i] });
       if (hits.length >= limit) break;
     }
     return hits;
   }
-  /** Shops, food, parks and the other places around a spot (no streets or areas); a place that is in the list twice counts once. */
+  /** Shops, food, parks, bus stops and the other places around a spot (no streets or areas); a place that is in the list twice counts once. */
   around(lat, lon, meters) {
-    const out = [], byName = new Map();
+    const out = [], byName = new Map(), skip = new Set([this.types.indexOf('city')]);
     for (let i = 0; i < this.names.length; i++) {
-      if (this.kinds[i] >= this.types.length) continue;
+      if (this.kinds[i] >= this.types.length || skip.has(this.kinds[i])) continue;
       const la = this.la[i] / 1e5, lo = this.lo[i] / 1e5;
       if (Math.abs(la - lat) * 111320 > meters || distance(lat, lon, la, lo) > meters) continue;
       const twins = byName.get(this.keys[i]) || [];
       if (twins.some(t => distance(t[0], t[1], la, lo) < 60)) continue;
       twins.push([la, lo]); byName.set(this.keys[i], twins);
-      out.push({ name: this.names[i], kind: this.types[this.kinds[i]], lat: la, lon: lo });
+      out.push({ name: this.names[i], kind: this.types[this.kinds[i]], lat: la, lon: lo, wheel: this.wheel[i] });
     }
     return out;
   }
+}
+/** The corners where two named streets meet: "culver and barranca". */
+class Corners {
+  constructor(buffer) {
+    const v = new DataView(buffer), u = new Uint8Array(buffer), text = new TextDecoder(), ns = v.getUint32(4, true), n = v.getUint32(8, true);
+    let o = 20;
+    this.streets = new Array(ns);
+    for (let i = 0; i < ns; i++) { this.streets[i] = text.decode(u.subarray(o + 1, o + 1 + u[o])); o += 1 + u[o]; }
+    const two = () => { const a = new Uint16Array(buffer.slice(o, o + 2 * n)); o += 2 * n; return a; };
+    const column = first => { const a = new Int32Array(n); let q = first; for (let i = 0; i < n; i++) { const z = u[o + i] | u[o + n + i] << 8 | u[o + 2 * n + i] << 16; q += (z >>> 1) ^ -(z & 1); a[i] = q; } o += 3 * n; return a; };
+    if (o & 1) o++;
+    this.a = two(); this.b = two(); this.la = column(v.getInt32(12, true)); this.lo = column(v.getInt32(16, true));
+    this.keys = this.streets.map(searchKey); this.row = new NameRow(this.keys);
+  }
+  /** Which streets have every one of these words. */
+  having(tokens) {
+    const words = tokens.map((t, i) => { const way = i < tokens.length - 1 ? WAY[t] : null; return { streets: this.row.having(way ? [t, way] : OTHER[t] ? [t, OTHER[t]] : [t], !!way), optional: false }; }), out = new Uint8Array(this.streets.length);
+    for (const s of matches(words, 'streets')) out[s] = 1;
+    return out;
+  }
+  search(left, right, near, places, limit) {
+    for (let cut = 0; cut <= 3 && cut < right.length; cut++) {          // the last words may name the city
+      const city = right.slice(right.length - cut);
+      if (cut && !places.isArea(city, false)) continue;
+      const end = right.slice(0, right.length - cut), A = this.having(left), B = this.having(end), extra = (s, q) => Math.max(0, this.keys[s].length - q.join(' ').length), hits = [];
+      for (let i = 0; i < this.a.length; i++) {
+        const [s, t] = [this.a[i], this.b[i]], turn = A[s] && B[t] ? 0 : A[t] && B[s] ? 1 : -1;
+        if (turn < 0) continue;
+        const la = this.la[i] / 1e5, lo = this.lo[i] / 1e5, [p, q] = turn ? [t, s] : [s, t], m = near ? distance(near.lat, near.lon, la, lo) : 0;
+        hits.push({ i, p, q, la, lo, m, far: m + 60 * (extra(p, left) + extra(q, end)) });
+      }
+      hits.sort((x, y) => x.far - y.far || x.i - y.i);
+      const out = [];
+      for (const h of hits) {
+        if (out.some(o => distance(o.lat, o.lon, h.la, h.lo) < 60)) continue;          // East and West 17th Street begin at the same corner
+        const area = places.area(h.la, h.lo), k = searchKey(area);
+        if (!city.every(t => starts(k, t))) continue;
+        out.push({ id: -1e7 - h.i, title: this.streets[h.p] + ' & ' + this.streets[h.q], kind: 'corner', area, meters: h.m, lat: h.la, lon: h.lo });
+        if (out.length >= limit) break;
+      }
+      if (out.length) return out;
+    }
+    return [];
+  }
+}
+/** The two streets of "jeffrey & alton" or "culver dr at barranca": their words, or null. */
+function twoStreets(text) {
+  const p = text.split(/\s*[&@/+]\s*|\s+(?:and|at)\s+/i).map(s => searchKey(s).replace(/\bpch\b/, 'coast highway').split(' ').filter(Boolean));
+  if (p.length !== 2 || !p[0].length || !p[1].length || p.some(w => w.join('').length < 2)) return null;
+  while (p[1].length > 1 && /^(ca|california|usa|us|\d{5}|\d{9})$/.test(p[1][p[1].length - 1])) p[1].pop();
+  return p;
 }
 const distance = (la1, lo1, la, lo) => { const dy = (la - la1) * 111320, dx = (lo - lo1) * 111320 * Math.cos(la1 * RAD); return Math.sqrt(dx * dx + dy * dy); };
 let placesP = null;
@@ -1392,6 +1500,11 @@ function places() {
     placesP.catch(() => { placesP = null; });
   }
   return placesP;
+}
+let cornersP = null;
+function corners() {
+  if (!cornersP) { cornersP = getPacked('corners.oci').then(b => new Corners(b)); cornersP.catch(() => { cornersP = null; }); }
+  return cornersP;
 }
 let addressesP = null;
 function addresses() {
@@ -1447,7 +1560,14 @@ const CALLS = {
   places: async () => { await places(); return true; },
   /** Fetches the squares around a start while the destination is still being chosen. */
   warm: async p => { await ready; if (covers(p.lat, p.lon)) await squaresIn(around(p, 1200)); },
-  search: async ({ text, near, limit }) => { const list = await (/\d/.test(text) ? addresses() : places()), hits = list.search(text, near, limit); return hits.length ? hits : list.closest(text, near); },
+  search: async ({ text, near, limit }) => {
+    const list = await (/\d/.test(text) ? addresses() : places()), hits = list.search(text, near, limit), two = twoStreets(text);
+    if (two) {                                 // "harbor and ball": the corner first, unless a place is called that ("Barnes and Noble")
+      const met = await corners().then(c => c.search(two[0], two[1], near, list, 12), () => []), said = searchKey(text);
+      if (met.length) return (hits.length && (searchKey(hits[0].title).includes(said) || hits[0].kind === 'address') ? [...hits.slice(0, 13), ...met] : [...met, ...hits]).slice(0, limit);
+    }
+    return hits.length ? hits : list.closest(text, near);
+  },
   covers: async ({ lat, lon }) => { await ready; return covers(lat, lon); }
 };
 if (typeof self !== 'undefined' && typeof WorkerGlobalScope !== 'undefined') self.onmessage = async e => {

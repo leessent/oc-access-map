@@ -32,6 +32,7 @@ const PATHS = {
   reach: '<circle cx="12" cy="12" r="8.7" stroke-dasharray="2.7 4.133"/><circle cx="12" cy="12" r="2.7" fill="currentColor" stroke="none"/>',
   tap: '<path d="M9 12.6V5.4a1.6 1.6 0 0 1 3.2 0v5.2M12.2 10.4a1.6 1.6 0 0 1 3.2 0v1.2M15.4 11.4a1.6 1.6 0 0 1 3.2 0v3.8c0 3.4-2.1 5.6-5.3 5.6h-1c-2 0-3.4-.8-4.5-2.5l-2.9-4.5c-.5-.8-.3-1.7.4-2.1.7-.5 1.6-.3 2.1.4L9 14.6"/>',
   list: '<path d="M8.6 6h12M8.6 12h12M8.6 18h12M4 6h.01M4 12h.01M4 18h.01"/>', updown: '<path d="M12 3.6v16.8M8 7.6l4-4 4 4M8 16.4l4 4 4-4"/>', shrink: '<path d="M10 19.5V14H4.5M10 14l-6 6M14 4.5V10h5.5M14 10l6-6"/>', swap: '<path d="M8 4v15.5M4.4 7.6 8 4l3.6 3.6M16 20V4.5M12.4 16.4 16 20l3.6-3.6"/>',
+  restroom: '<path d="M7 3.6h4.4v7.6H7zM7 11.2h11a5.6 5.6 0 0 1-5.4 5.2h-.4l.7 4H7.8l.6-4.6A6.2 6.2 0 0 1 7 12z"/>', bus: '<path d="M5 6.4A2.4 2.4 0 0 1 7.4 4h9.2A2.4 2.4 0 0 1 19 6.4v10.8H5zM5 11.8h14M7.6 17.2v2.6M16.4 17.2v2.6M8.4 14.5h.01M15.6 14.5h.01"/>',
   food: '<path d="M7 3v18M4.4 3v4.4A2.6 2.6 0 0 0 7 10a2.6 2.6 0 0 0 2.6-2.6V3M17.4 13H14V9.6C14 6.6 15 4.4 17.4 3v18"/>', shop: '<path d="M5.4 8h13.2l1 12.4H4.4zM8.7 10.6V7a3.3 3.3 0 0 1 6.6 0v3.6"/>', park: '<path d="M12 21v-5M12 3 6.6 9.6H9L5.2 16h13.6L15 9.6h2.4z"/>', health: '<path d="M9.4 4h5.2v5.4H20v5.2h-5.4V20H9.4v-5.4H4V9.4h5.4z"/>',
   globe: '<circle cx="12" cy="12" r="8.8"/><path d="M3.2 12h17.6M12 3.2c5 5 5 12.6 0 17.6M12 3.2c-5 5-5 12.6 0 17.6"/>', mail: '<rect x="3.4" y="5.4" width="17.2" height="13.2" rx="2.2"/><path d="m4 7 8 6 8-6"/>', trash: '<path d="M4.5 7h15M9.5 7V4.4h5V7M6.6 7l1 13h8.8l1-13"/>', phone: '<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M11 18h2"/>',
   up: '<path d="M12 20V4.6M5.6 11 12 4.6l6.4 6.4"/>', bearR: '<path d="M7 20v-6.4L17.6 5.4M10.2 5.2h7.6v7.6"/>', turnR: '<path d="M6 20v-7a4.2 4.2 0 0 1 4.2-4.2H19M14.4 4.2 19 8.8l-4.6 4.6"/>', around: '<path d="M7 20V9.4a5 5 0 0 1 10 0v6M12.8 11.6l4.2 4.2 4.2-4.2"/>', cross: '<path d="M3.4 12h17.2M7.6 7.6 3.2 12l4.4 4.4M16.4 7.6l4.4 4.4-4.4 4.4"/>',
@@ -190,8 +191,10 @@ function hill() {
 }
 
 /* ---------- where to? ---------- */
-const KIND = { bank: 'Bank', center: 'Shopping center', food: 'Food and drink', health: 'Health', other: 'Place', park: 'Park', school: 'School', shop: 'Shop or service', area: 'Area', street: 'Street' };
-const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : ''));
+const KIND = { bank: 'Bank', center: 'Shopping center', food: 'Food and drink', health: 'Health', other: 'Place', park: 'Park', school: 'School', shop: 'Shop or service', area: 'Area', street: 'Street', city: 'City', corner: 'Intersection', station: 'Train or bus station', stop: 'Bus stop', restroom: 'Restroom', access: 'Restroom, wheelchair accessible' };
+const WHEEL = ['', 'Wheelchair accessible', 'Partly wheelchair accessible', 'Not wheelchair accessible'];       // as recorded in OpenStreetMap
+const wheels = h => h.wheel ? ' · ' + L(WHEEL[h.wheel]) : '';
+const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : '') + wheels(h));
 const item = (d, v, ic, title, more, cls) => '<button class="item" data-do="' + d + '" data-v="' + esc(v) + '">' + (ic ? '<span class="disc' + (cls ? ' ' + cls : '') + '">' + ic + '</span>' : '') + '<span class="grow"><b>' + esc(title) + '</b>' + (more ? '<small' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(more) + '</small>' : '') + '</span></button>';
 const savedIcon = p => solid(FILLED[p.icon] ? p.icon : 'star');
 /** Beside each end of a trip: the next click on the map sets this one. Filled while it is this end's turn. */
@@ -488,16 +491,18 @@ function slide(t) {
 function limitsChanged() { M.setLimit(S.up / 100); if (S.route && !S.nav) find({ stay: S.chair === 'custom' }); else if (S.reach) reach(); if (view() === 'home') draw(); }
 
 /* ---------- where I can go ---------- */
-const REACH = [['food', 'Food', 'food'], ['shop', 'Shops', 'shop'], ['park', 'Parks', 'park'], ['health', 'Health', 'health']];
+const REACH = [['food', 'Food', 'food'], ['shop', 'Shops', 'shop'], ['park', 'Parks', 'park'], ['health', 'Health', 'health'], ['restroom', 'Restrooms', 'restroom'], ['stop', 'Transit', 'bus']];
+/* the places of one tile; bus stops are only counted under Transit */
+const reachable = k => S.reach.places.filter(q => !k ? q.kind !== 'stop' : q.kind === k || k === 'restroom' && q.kind === 'access' || k === 'stop' && q.kind === 'station');
 VIEWS.reach = p => {
-  const R = S.reach, of = k => R.places.filter(q => q.kind === k);
+  const R = S.reach, of = reachable, count = R.places ? of('').length : 0;
   p.className = '';
   if (R.pick) {                                  // the start comes from the map or a search
     p.innerHTML = '<div class="stack" style="gap:12px">' + (R.message ? '<p class="small quiet" role="status">' + esc(R.message) + '</p>' : '') + '<div class="tip now" style="min-height:32px">' + icon('tap') + '<span class="grow">' + esc(L(wide() ? 'Click the map to set the start.' : 'Tap the map to choose a start.')) + '</span>' + (R.area ? '<button class="link" data-do="reachKeep">' + esc(L('Cancel')) + '</button>' : '') + '</div>' +
       '<button class="box find" data-do="reachStart">' + icon('search') + '<span>' + esc(L('Address or place')) + '</span></button></div>';
     return;
   }
-  p.innerHTML = '<div style="display:grid;gap:12px"><div class="row from"><span class="dot"></span><b class="grow">' + esc(R.start ? R.start.name : L('My location')) + '</b><button class="link" data-do="reachPick" aria-label="' + esc(L('Start') + ': ' + L('Change')) + '">' + esc(L('Change')) + '</button></div><button class="count" data-do="places" data-v=""' + (R.busy || !R.places.length ? ' disabled' : '') + '><b role="status">' + esc(R.busy ? L('Looking around...') : R.places.length === 1 ? L('1 place I can reach') : LF('%ld places I can reach', R.places.length)) + (R.busy ? '<i class="spin"></i>' : R.places.length ? icon('next') : '') + '</b><span>' + esc(LF('There and back from here, max slope %@', limit(R.limit * 100))) + '</span></button>' + (!R.busy && R.area && R.area.blank > 150 ? '<p class="small warn">' + esc(LF('Includes %@ of new streets whose slope is not known yet.', distance(R.area.blank))) + '</p>' : '') +
+  p.innerHTML = '<div style="display:grid;gap:12px"><div class="row from"><span class="dot"></span><b class="grow">' + esc(R.start ? R.start.name : L('My location')) + '</b><button class="link" data-do="reachPick" aria-label="' + esc(L('Start') + ': ' + L('Change')) + '">' + esc(L('Change')) + '</button></div><button class="count" data-do="places" data-v=""' + (R.busy || !count ? ' disabled' : '') + '><b role="status">' + esc(R.busy ? L('Looking around...') : count === 1 ? L('1 place I can reach') : LF('%ld places I can reach', count)) + (R.busy ? '<i class="spin"></i>' : count ? icon('next') : '') + '</b><span>' + esc(LF('There and back from here, max slope %@', limit(R.limit * 100))) + '</span></button>' + (!R.busy && R.area && R.area.blank > 150 ? '<p class="small warn">' + esc(LF('Includes %@ of new streets whose slope is not known yet.', distance(R.area.blank))) + '</p>' : '') +
     '<div class="tiles">' + REACH.map(([k, name, ic]) => '<button class="tile" data-do="places" data-v="' + k + '"' + (R.busy || !of(k).length ? ' disabled' : '') + '>' + icon(ic) + '<span>' + esc(L(name)) + (R.busy ? '' : ' ' + of(k).length) + '</span></button>').join('') + '</div></div>';
 };
 let reached = 0;
@@ -805,7 +810,7 @@ const DO = {
   async reroute() { try { const p = await here(); if (S.nav && S.route) { S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find({ same: true }); } } catch (e) { toast(String(e)); } },
   closeReach() { reached++; S.reach = null; M.showReach(null); M.showPerson(null); draw(); }, miles(v) { S.reach.miles = +v; reach(); },
   reachStart() { choose('here', 'Start', p => openReach(p)); }, reachPick() { S.reach.pick = true; S.reach.message = ''; draw(); }, reachKeep() { S.reach.pick = false; S.reach.message = ''; draw(); },
-  places(k) { const l = S.reach.places.filter(q => !k || q.kind === k), t = k ? REACH.find(x => x[0] === k)[1] : 'All places'; DO.list = l; sheet(L(t), '<div class="list">' + l.slice(0, 400).map((q, i) => item('reachGo', i, '', q.name, distance(q.meters) + ' · ' + L(KIND[q.kind] || 'Place'))).join('') + '</div>'); },
+  places(k) { const l = reachable(k), t = k ? REACH.find(x => x[0] === k)[1] : 'All places'; DO.list = l; sheet(L(t), '<div class="list">' + l.slice(0, 400).map((q, i) => item('reachGo', i, '', q.name, distance(q.meters) + ' · ' + L(KIND[q.kind] || 'Place') + wheels(q))).join('') + '</div>'); },
   reachGo(v) { const q = DO.list[+v]; $('sheet').close(); plan(S.reach.start, { name: q.name, lat: q.lat, lon: q.lon }); },
   closeCard() { S.card = null; M.showMark(null); draw(); },
   async spotFrom() { const c = S.card; setEnd('from', await spot(c)); }, async spotTo() { const c = S.card; setEnd('to', await spot(c)); },

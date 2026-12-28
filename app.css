@@ -173,8 +173,8 @@ hr { border: 0; border-top: 1px solid var(--hair); margin: 4px 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* where I can go */
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.tile { height: 68px; border-radius: 18px; background: var(--field); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13.5px; font-weight: 600; } .tile .i { color: var(--navy); width: 23px; height: 23px; } .tile:disabled { opacity: .5; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile { height: 60px; border-radius: 18px; background: var(--field); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13.5px; font-weight: 600; } .tile .i { color: var(--navy); width: 23px; height: 23px; } .tile:disabled { opacity: .5; }
 .count { display: block; width: 100%; } .count b { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; line-height: 1.25; } .count .i { width: 15px; height: 15px; stroke-width: 3.2; color: var(--navy); } .count span { display: block; color: var(--quiet); font-size: 15px; margin-top: 3px; }
 
 /* a tapped street, crossing or steep spot */
