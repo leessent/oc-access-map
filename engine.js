@@ -1037,6 +1037,12 @@ async function stepsOf(r, squares, ids) {
     else legs.push({ cat: p.cat, name: p.name, first: i, last: i, way: -1 });
     if (clear) legs[legs.length - 1].way = way(i);
   });
+  for (const l of legs) if (l.cat === CROSS) {   // a bit of another street's crossing at its beginning or end does not name it
+    const most = new Map();
+    for (let i = l.first; i <= l.last; i++) if (pieces[i].name !== null) most.set(pieces[i].name, (most.get(pieces[i].name) || 0) + pieces[i].length);
+    let top = -1;
+    for (const [name, m] of most) if (m > top) { top = m; l.name = name; }
+  }
   for (let k = 1; k < legs.length;) {          // too short to be a street of its own
     const a = legs[k - 1], l = legs[k];
     if (a.cat === CROSS && l.cat === CROSS && Math.min(len(a), len(l)) < 7) { if (len(l) > len(a)) a.name = l.name; a.last = l.last; legs.splice(k, 1); } else k++;
@@ -1269,12 +1275,13 @@ class Places {
     const n = np + nf + nv;
     this.also = new Array(n).fill(null);         // what else people call it: "dmv", "train station"
     this.big = new Uint8Array(n);                // hospitals, colleges, malls, stations...
-    this.note = new Map();
+    this.note = new Map(); this.trails = new Set();
     this.wheel = new Uint8Array(n);              // recorded for wheelchairs: 1 accessible, 2 partly, 3 not
     this.names = new Array(n); this.kinds = new Uint8Array(n); this.la = new Int32Array(n); this.lo = new Int32Array(n);
     for (let i = 0; i < n; i++) {
       const s = s16(), tab = s.indexOf('\t');
       this.names[i] = tab < 0 ? s : s.slice(0, tab);
+      if (i >= np && i < np + nf && s[0] === '~') { this.trails.add(i); this.names[i] = s.slice(1); }      // a trail or a walkway, not a street
       if (tab >= 0) {                              // the other names, written the way searchKey writes them; then what to say about it: the buses at a stop, the spaces of a lot
         const [also, note] = s.slice(tab + 1).split('\t');
         if (also) this.also[i] = also.split(';');
@@ -1450,7 +1457,7 @@ class Places {
       if (twins.some(t => distance(t[0], t[1], la, lo) < 60)) continue;
       twins.push([la, lo]); seen.set(name + note, twins);
       const kind = this.kinds[i];
-      hits.push({ id: i, title: name, kind: kind === VILLAGE_KIND ? 'area' : kind === STREET_KIND ? 'street' : this.types[kind], area: kind === VILLAGE_KIND ? '' : this.area(la, lo), meters: f.m, lat: la, lon: lo, wheel: this.wheel[i], note });
+      hits.push({ id: i, trail: this.trails.has(i), title: name, kind: kind === VILLAGE_KIND ? 'area' : kind === STREET_KIND ? 'street' : this.types[kind], area: kind === VILLAGE_KIND ? '' : this.area(la, lo), meters: f.m, lat: la, lon: lo, wheel: this.wheel[i], note });
       if (hits.length >= limit) break;
     }
     return hits;

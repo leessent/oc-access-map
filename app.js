@@ -178,7 +178,7 @@ const WHEEL = ['', 'Wheelchair accessible', 'Partly wheelchair accessible', 'Not
 const wheels = h => (h.note ? ' · ' + noteOf(h.note) : '') + (h.wheel ? ' · ' + L(WHEEL[h.wheel]) : '');
 /* what else is known: the buses at a stop as they are, the spaces of a lot in words */
 const noteOf = t => { const m = /^(\d+) spaces?$/.exec(t); return m ? m[1] === '1' ? L('1 space') : LF('%@ spaces', m[1]) : t; };
-const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : '') + wheels(h));
+const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(h.trail ? 'Path' : KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : '') + wheels(h));
 const item = (d, v, ic, title, more, cls) => '<button class="item" data-do="' + d + '" data-v="' + esc(v) + '">' + (ic ? '<span class="disc' + (cls ? ' ' + cls : '') + '">' + ic + '</span>' : '') + '<span class="grow"><b>' + esc(title) + '</b>' + (more ? '<small' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(more) + '</small>' : '') + '</span></button>';
 const savedIcon = p => solid(FILLED[p.icon] ? p.icon : 'star');
 /** Beside each end of a trip: the next click on the map sets this one. Filled while it is this end's turn. */
