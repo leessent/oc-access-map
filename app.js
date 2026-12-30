@@ -191,9 +191,11 @@ function hill() {
 }
 
 /* ---------- where to? ---------- */
-const KIND = { bank: 'Bank', center: 'Shopping center', food: 'Food and drink', health: 'Health', other: 'Place', park: 'Park', school: 'School', shop: 'Shop or service', area: 'Area', street: 'Street', city: 'City', corner: 'Intersection', station: 'Train or bus station', stop: 'Bus stop', restroom: 'Restroom', access: 'Restroom, wheelchair accessible' };
+const KIND = { bank: 'Bank', center: 'Shopping center', food: 'Food and drink', health: 'Health', other: 'Place', park: 'Park', school: 'School', shop: 'Shop or service', area: 'Area', street: 'Street', city: 'City', corner: 'Intersection', station: 'Train or bus station', stop: 'Bus stop', restroom: 'Restroom', access: 'Restroom, wheelchair accessible', parking: 'Parking', water: 'Place' };
 const WHEEL = ['', 'Wheelchair accessible', 'Partly wheelchair accessible', 'Not wheelchair accessible'];       // as recorded in OpenStreetMap
-const wheels = h => h.wheel ? ' · ' + L(WHEEL[h.wheel]) : '';
+const wheels = h => (h.note ? ' · ' + noteOf(h.note) : '') + (h.wheel ? ' · ' + L(WHEEL[h.wheel]) : '');
+/* what else is known: the buses at a stop as they are, the spaces of a lot in words */
+const noteOf = t => { const m = /^(\d+) spaces?$/.exec(t); return m ? m[1] === '1' ? L('1 space') : LF('%@ spaces', m[1]) : t; };
 const describe = h => (h.meters === undefined || h.meters === null ? '' : distance(h.meters) + ' · ') + (h.kind === 'address' ? LF('Address, %@', h.area) : L(KIND[h.kind] || 'Place') + (h.area ? ', ' + h.area : '') + wheels(h));
 const item = (d, v, ic, title, more, cls) => '<button class="item" data-do="' + d + '" data-v="' + esc(v) + '">' + (ic ? '<span class="disc' + (cls ? ' ' + cls : '') + '">' + ic + '</span>' : '') + '<span class="grow"><b>' + esc(title) + '</b>' + (more ? '<small' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(more) + '</small>' : '') + '</span></button>';
 const savedIcon = p => solid(FILLED[p.icon] ? p.icon : 'star');
@@ -295,7 +297,7 @@ VIEWS.route = p => {
     if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min at 2.2 mph', minutes(r.meters))) + '</span></p>';
     h += '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
-    h += otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
+    h += otherWay(R) + shadeWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
   } else {
     h += '<p class="small quiet" role="status">' + esc(R.status) + '</p>';
     if (!R.from && !R.to) h += '<button class="link" data-do="example">' + esc(L('Try an example route')) + '</button>';
@@ -308,6 +310,15 @@ function otherWay(R) {
   if (!R.other) return '';
   const r = R.other.r, short = r.kind === 'shorter', text = short && r.steepMeters ? LF('%@ of it is over your limits, up to %@.', far(r.steepMeters), percent(r.steepest)) : short || r.kind === 'within' ? withinText(r) : '';
   return '<button class="reach way" data-do="otherWay"><span>' + esc(LF(short ? 'Shorter way: %@' : 'Gentler way: %@', distance(r.meters))) + (text ? '<small>' + esc(text) + '</small>' : '') + '</span><em>' + esc(L('Show')) + '</em></button>';
+}
+/* the offer of a shadier way: off until Sean has said yes to it */
+const SHADY = false;
+/** The same trip with much more shade, or back to the one with less. */
+const underTrees = r => Math.round(100 * (r.shade || 0) / Math.max(r.meters, 1));
+function shadeWay(R) {
+  if (!R.shady) return '';
+  const r = R.shady.r, more = underTrees(r) > underTrees(R.r);
+  return '<button class="reach way" data-do="shadeWay"><span>' + esc(LF(more ? 'Shadier way: %@' : r.meters < R.r.meters ? 'Shorter way with less shade: %@' : 'Way with less shade: %@', distance(r.meters))) + '<small>' + esc(LF('%ld%% of it is under trees. This one: %ld%%.', underTrees(r), underTrees(R.r))) + '</small></span><em>' + esc(L('Show')) + '</em></button>';
 }
 const far = m => distance(Math.max(m, 3.1));            // never "0 ft"
 const withinText = r => L(r.blank >= 3 ? 'Every stretch whose slope is known stays within your limits.' : 'Every stretch stays within your limits.');
@@ -332,7 +343,8 @@ function summary(r) {
   if (r.beside > 40) h += line(LF('%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.', distance(r.beside)), true);
   if (r.bare) h += line(r.bare === 1 ? L('Crosses a wide street where the map has no signal, stop sign or crosswalk. Cars may not stop there.') : LF('Crosses wide streets %ld times where the map has no signal, stop sign or crosswalk. Cars may not stop there.', r.bare), true);
   if (r.blank >= 3) h += line(LF('The slope of %@ of this route is not known. Those streets are newer than the lidar surveys, so look at them first.', distance(r.blank)), true);
-  if (r.found > 100) h += line(LF('%@ of this route follows sidewalks found in a lidar survey. They are likely there, but nobody has confirmed them yet.', distance(r.found)));
+  if (r.meters >= 300 && r.shade !== undefined && underTrees(r) >= 20) h += line(LF('About %ld%% of this route is under trees.', underTrees(r)));
+  if (r.found > 100) h += line(LF('%@ of this route follows sidewalks found in lidar surveys and air photos. They are likely there, but nobody has confirmed them yet.', distance(r.found)));
   if (r.unsure > 100) h += line(LF('For %@ of this route it is not known whether the street has a sidewalk.', distance(r.unsure)));
   if (r.steepSpots === 1) h += line(LF(r.steepestSpotUp ? 'Passes a short steep spot over your limit (%@ uphill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.' : 'Passes a short steep spot over your limit (%@ downhill across about 10 ft). It may be a curb ramp or a driveway dip. Check it in person.', percent(r.steepestSpot)), true);
   else if (r.steepSpots) h += line(LF('Passes %ld short steep spots over your limit (up to %@ across about 10 ft). They may be curb ramps or driveway dips. Check them in person.', r.steepSpots, percent(r.steepestSpot)), true);
@@ -353,7 +365,7 @@ function offMap(r, from, to) {
 async function find(o) {
   const R = S.route; if (!R) return;
   const n = ++asked;
-  R.other = null; if (!(o && o.same)) R.extra = 0;                       // a new trip starts within the limits again
+  R.other = R.shady = null; if (!(o && o.same)) R.extra = 0;                       // a new trip starts within the limits again
   M.showEnds(R.from, R.to);
   stopPlay(); R.scrub = null; R.only = false; M.showDot(null);
   if (!R.from || !R.to) {
@@ -373,7 +385,9 @@ async function find(o) {
   M.showRoute(r, S.up, S.down);
   draw();
   if (S.nav && r) nav.replace(r); else if (r) M.fitRoute(); else if (R.from && R.to) M.fit([Math.min(R.from.lon, R.to.lon), Math.min(R.from.lat, R.to.lat), Math.max(R.from.lon, R.to.lon), Math.max(R.from.lat, R.to.lat)], { more: 60, maxZoom: 15 });
-  if (!r || R.extra || S.nav) return;
+  if (!r || S.nav) return;
+  if (SHADY && (r.kind === 'within' || r.kind === 'shorter')) try { const x = await finder.ask('shadier', { ...trip, extra: R.extra, meters: r.meters, shade: r.shade }); if (still() && x.route && R.r === r && !S.nav) { R.shady = { r: dressed(x.route) }; if (!R.playing) draw(); } } catch (e) { /* the route itself is there */ }
+  if (!still() || R.extra || R.r !== r || S.nav) return;
   try { const x = await finder.ask('shorter', { ...trip, meters: r.meters }); if (still() && x.route && R.r === r && !S.nav) { R.other = { r: dressed(x.route), extra: x.extra }; if (!R.playing) draw(); } } catch (e) { /* the route itself is there */ }
 }
 /** With a destination and no start yet, start from the person's spot when it is on the map. Otherwise the route panel asks for a start. */
@@ -537,13 +551,13 @@ const SOURCE = ['2023 lidar points', '2018 lidar points', 'the 2023 1 m elevatio
 /* a street that has no sidewalk drawn, by what is known about one (SIDEWALK in engine.js) */
 const STREETS = ['Street, sidewalk not mapped', 'Street with a sidewalk', 'Street, sidewalk likely', 'Street, no sidewalk seen'], pieceName = c => c.kind === 4 ? STREETS[c.walk || 0] : c.kind === 0 && c.walk === 2 ? 'Sidewalk, likely' : PIECES[c.kind] || 'Path';
 /* a sidewalk or a crossing that OpenStreetMap does not have (NOTE in engine.js): how it got on the map, and where its slope was measured */
-const FOUND = [[null, 'OpenStreetMap records a sidewalk on this side of the street. Exactly where it runs is an estimate.', 'Found in a lidar survey on this side of the street. OpenStreetMap does not have it yet.'],
+const FOUND = [[null, 'OpenStreetMap records a sidewalk on this side of the street. Exactly where it runs is an estimate.', 'Found in lidar surveys and air photos on this side of the street. OpenStreetMap does not have it yet.'],
   [null, null, 'It runs from corner to corner between two sidewalks. OpenStreetMap has no crossing here yet.', 'The map has no signal, stop sign or crosswalk here, so cars may not stop. A crossing with a signal is safer.']];
 const foundNote = c => (FOUND[c.kind] || [])[c.walk || 0] || '';
 const TOWARD = ['east', 'northeast', 'north', 'northwest', 'west', 'southwest', 'south', 'southeast'];
 const CURB_NAME = { 1: 'Curb ramp (lowered curb)', 2: 'Flush curb, level with the street', 3: 'No curb', 4: 'Raised curb, no ramp', 5: 'Rolled curb' }, CURB_LIKELY = 'Curb ramp likely, not confirmed';
-const CURB_NOTE = { 6: 'About 96 of 100 marked crosswalks whose curbs are recorded have ramps, but nobody has recorded this one. Check before you cross.', 7: 'Yellow warning pads are recorded here, and they are put on curb ramps. Check before you cross.', 8: 'This area was built after 1985, and nearly all corners of that age have ramps, but nobody has recorded this one. Check before you cross.', 9: 'A ramp is recorded on one side of this crossing. The other side nearly always has one too. Check before you cross.' };
-const CROSS_NAME = { 1: 'With walk signals', 2: 'Marked crosswalk', 3: 'Marked, no signal', 4: 'No markings', 5: 'At a street corner', 6: 'At a traffic signal', 7: 'Wide street, no signal or crosswalk on the map' };
+const CURB_NOTE = { 6: 'About 96 of 100 marked crosswalks whose curbs are recorded have ramps, but nobody has recorded this one. Check before you cross.', 7: 'Yellow warning pads are recorded here, and they are put on curb ramps. Check before you cross.', 8: 'This area was built after 1985, and nearly all corners of that age have ramps, but nobody has recorded this one. Check before you cross.', 9: 'A ramp is recorded on one side of this crossing. The other side nearly always has one too. Check before you cross.', 10: 'Yellow warning pads, which are put on curb ramps, can be seen here in air photos from 2020 to 2024. Nobody has checked them on the ground. Check before you cross.' };
+const CROSS_NAME = { 1: 'With walk signals', 2: 'Marked crosswalk', 3: 'Marked, no signal', 4: 'No markings', 5: 'At a street corner', 6: 'At a traffic signal', 7: 'Wide street, no signal or crosswalk on the map', 8: 'Painted crosswalk, seen in air photos' };
 const CLIMBS = COMPASS.map(c => 'Goes up toward the ' + c);
 function mail(lat, lon, details) {
   const spot = lat.toFixed(5) + ', ' + lon.toFixed(5), body = L('What did you find here? (For example: the slope looks wrong, no curb ramp, a blocked sidewalk.)') + '\n\n\n---\nSpot: ' + spot + '\nhttps://maps.apple.com/?ll=' + lat.toFixed(6) + ',' + lon.toFixed(6) + (details ? '\n' + details : '');
@@ -689,6 +703,7 @@ const nav = {
     M.go(p[0], p[1], { zoom: jump ? 17 : undefined, bearing: N.north ? 0 : N.heading, duration: jump ? 900 : 800 });
   },
   say(t) {
+    if (S.nav && t && navigator.vibrate) navigator.vibrate(120);           // a tap in the hand too, for those who do not hear it (Android)
     if (!S.nav || !S.nav.voice || !t || !window.speechSynthesis) return;
     const u = new SpeechSynthesisUtterance(t); u.lang = { en: 'en-US', es: 'es-US', vi: 'vi-VN', ko: 'ko-KR', 'zh-Hans': 'zh-CN' }[LANG]; speechSynthesis.speak(u);
   }
@@ -740,14 +755,14 @@ function about() {
   const p = t => '<p>' + esc(L(t)) + '</p>', part = (h, ...ps) => '<section><h3>' + esc(L(h)) + '</h3>' + ps.join('') + '</section>', fold = (h, ...ps) => '<details><summary>' + esc(L(h)) + '</summary><div class="in">' + ps.join('') + '</div></details>';
   sheet(L('About'), '<div class="body about"><section><p class="lead">' + esc(L('Made to help wheelchair users get around independently.')) + '</p>' + p('See how steep each sidewalk, path and crossing is before you go, and find routes that stay within your own limits, in 34 Orange County cities.') + '</section>' +
     '<section class="langs"><h3>' + icon('globe') + 'Language</h3><div>' + LANGS.map(([id, n]) => '<button data-do="lang" data-v="' + id + '" lang="' + id + '" aria-pressed="' + (LANG === id) + '">' + n + '</button>').join('') + '</div></section>' +
-    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('Thin lines are streets where no sidewalk was seen. Routes avoid them when there is a reasonable way around.'), p('Gray lines are new streets, built after the lidar surveys, so their slope is not known yet.'), p('Thin brown dashes are unpaved paths, trails and golf cart paths. Routes keep off them unless there is no other way.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.')) +
-    part('Before you go', p('Slopes are estimates, not yet checked on the ground. The map can\'t see curb ramps, cross slope, broken pavement, construction or obstacles.'), p('Most of the sidewalks were found in lidar surveys and nobody has confirmed them yet. A few may be missing or run in a slightly different place.')) +
+    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('Thin lines are streets where no sidewalk was seen. Routes avoid them when there is a reasonable way around.'), p('Gray lines are new streets, built after the lidar surveys, so their slope is not known yet.'), p('Thin brown dashes are unpaved paths, trails and golf cart paths. Routes keep off them unless there is no other way.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.') + (SHADY ? p('Where a way that is nearly as short has clearly more trees, the route offers it as a shadier way. The trees come from air photos of 2022 and 2024.') : '')) +
+    part('Before you go', p('Slopes are estimates, not yet checked on the ground. The map can\'t see curb ramps, cross slope, broken pavement, construction or obstacles.'), p('Most of the sidewalks were found in lidar surveys and air photos, and nobody has confirmed them yet. A few may be missing or run in a slightly different place.')) +
     part('Report a problem', p('Found a wrong slope, a missing curb ramp or a blocked sidewalk? Tap that line on the map and choose Report a problem here, or press and hold the spot. The email fills in where it is.'), '<p><a href="mailto:' + MAIL + '?subject=OC%20Access%20Map%20feedback"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + esc(L('Email us')) + '</a></p>') +
     '<section>' + fold('How slopes are measured', p('Each short piece of sidewalk gets its slope from the ground points of USGS lidar surveys, mostly flown in 2018 and 2023, fitted along the line. About 95% of pieces use lidar points; the rest use USGS 1 m elevation models. About 30 miles of streets were built after the surveys, so their slope is not known yet.'), p('Under the ADA, a slope under 2% is level and 8.3% (1:12) is the steepest a ramp may be.'), p('How far to trust them: the whole map was compared with a separate survey flown in 2011. Where the ground has stayed the same, 95% of the slopes agree within 1 percentage point, and 97% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.'), p('On most bridges the slope comes from lidar points on the bridge itself. Where there are not enough of them, and where a path passes under a bridge, it comes from the ground on both sides instead.')) +
-      fold('Where the sidewalks come from', p('OpenStreetMap has about 1,700 miles of sidewalks drawn here. For most other streets the map adds them itself: about 750 miles where OpenStreetMap only records that a street has one, and about 7,200 miles found in USGS lidar surveys of 2011 and 2018. The surveys show, by the shape and brightness of the edges of a street, on which side a sidewalk runs and where. These are called likely, because nobody has confirmed them yet.'), p('How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, the surveys were right for 98 of 100 miles. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 72 random places looked at in aerial photos, 65 were on a sidewalk, 2 were not and 5 were hard to tell.'), p('Where no sidewalk was seen, the map follows the street and says so. On streets built after the surveys none are added. Crossings are added from corner to corner where sidewalks meet a street. Streets may have changed since the surveys.')) +
-      fold('Crossings and curb ramps', p('Zoom in to see a ring at each mapped crossing: green where OpenStreetMap records a curb ramp or a level curb, dashed green where a ramp is likely, red where a raised curb is recorded, gray where nothing is known. About one crossing in forty has its curb recorded so far.'), p('A ramp is called likely where nearly all crossings of the same kind have one: with walk signals, with a marked crosswalk, with yellow warning pads, or in an area built after 1985. In a check against the corner lists of three cities, both corners had a ramp at 1,645 of 1,675 such crossings.')) +
+      fold('Where the sidewalks come from', p('OpenStreetMap has about 1,700 miles of sidewalks drawn here. For most other streets the map adds them itself: about 750 miles where OpenStreetMap only records that a street has one, and about 7,400 miles found in USGS lidar surveys of 2011 and 2018 and in public air photos of 2020, 2022 and 2024. The surveys show the shape and brightness of the edges of a street, the photos what lies beside it. These are called likely, because nobody has confirmed them yet.'), p('How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.'), p('Where no sidewalk was seen, the map follows the street and says so. Crossings are added from corner to corner where sidewalks meet a street. Streets may have changed since the surveys and photos.')) +
+      fold('Crossings and curb ramps', p('Zoom in to see a ring at each mapped crossing: green where OpenStreetMap records a curb ramp or a level curb, dashed green where a ramp is likely, red where a raised curb is recorded, gray where nothing is known. About one crossing in forty has its curb recorded so far.'), p('A ramp is called likely where nearly all crossings of the same kind have one: with walk signals, with a marked crosswalk, with yellow warning pads, recorded or seen in air photos, or in an area built after 1985. In a check against the corner lists of three cities, both corners had a ramp at 1,639 of 1,682 such crossings.')) +
       fold('Guidance', p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.')) +
-      fold('Data', p('Sidewalks, paths and crossings © OpenStreetMap contributors, available under the Open Database License.'), '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>', p('Ground heights from the USGS 3D Elevation Program (public domain).')) +
+      fold('Data', p('Sidewalks, paths and crossings © OpenStreetMap contributors, available under the Open Database License.'), '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>', p('Ground heights from the USGS 3D Elevation Program (public domain).'), p('Air photos from the USDA National Agriculture Imagery Program (public domain).'), p('Bus lines at the stops from the Orange County Transportation Authority, November 2026.')) +
       fold('Privacy', p('This page collects no personal data. Your location and saved places stay in this browser.'), '<p><a href="privacy.html" target="_blank" rel="noopener">' + esc(L('Privacy policy')) + '</a></p>') + '</section>' +
     '<section><p style="margin-bottom:10px"><a href="' + STORE + '" target="_blank" rel="noopener">' + esc(L('Get the iPhone app')) + '</a></p><p style="color:var(--ink)">' + esc(L('Developed by Aidan Lee')) + '</p>' + p('Independent Access Project, SCI Forward') + p('Inspired by AccessMap from the Taskar Center for Accessible Technology, University of Washington.') + '<p>© 2026 Aidan Lee</p></section></div>');
 }
@@ -801,10 +816,16 @@ const DO = {
   startNav() { nav.start(); }, endNav() { nav.stop(); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
   voice() { S.nav.voice = !S.nav.voice; keep.set('iam-voice', S.nav.voice ? '1' : '0'); if (!S.nav.voice && window.speechSynthesis) speechSynthesis.cancel(); draw(); },
   north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; nav.look(true); },
+  /** Between the way with more shade and the one with less. */
+  shadeWay() {
+    const R = S.route, o = R && R.shady; if (!o) return;
+    R.shady = { r: R.r }; R.r = o.r; R.status = statusOf(R.r);
+    stopPlay(); R.scrub = null; R.only = false; M.showDot(null); M.showRoute(R.r, S.up, S.down); draw(); M.fitRoute();
+  },
   /** Between the gentler way and the shorter one. */
   otherWay() {
     const R = S.route, o = R && R.other; if (!o) return;
-    R.other = { r: R.r, extra: R.extra }; R.r = o.r; R.extra = o.extra; R.status = statusOf(R.r);
+    R.other = { r: R.r, extra: R.extra }; R.shady = null; R.r = o.r; R.extra = o.extra; R.status = statusOf(R.r);
     stopPlay(); R.scrub = null; R.only = false; M.showDot(null); M.showRoute(R.r, S.up, S.down); draw(); M.fitRoute();
   },
   async reroute() { try { const p = await here(); if (S.nav && S.route) { S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find({ same: true }); } } catch (e) { toast(String(e)); } },

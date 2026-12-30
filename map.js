@@ -85,7 +85,7 @@ function drawn(w, h, f, scale) {
   return g.getImageData(0, 0, c.width, c.height);
 }
 const NAVY = '#1f4a78', INK = '#14263a';
-const CURB_COLOR = ['#8a949e', '#178f45', '#178f45', '#178f45', '#d22f2a', '#c77700', '#178f45', '#178f45', '#178f45', '#178f45'];
+const CURB_COLOR = ['#8a949e', '#178f45', '#178f45', '#178f45', '#d22f2a', '#c77700', '#178f45', '#178f45', '#178f45', '#178f45', '#178f45'];
 const GLYPH = {                                // drawn in a box of 12 by 12
   food: g => { g.moveTo(4, 1.6); g.lineTo(4, 10.4); g.moveTo(2.6, 1.6); g.lineTo(2.6, 4); g.quadraticCurveTo(2.6, 5, 4, 5); g.quadraticCurveTo(5.4, 5, 5.4, 4); g.lineTo(5.4, 1.6); g.moveTo(8.4, 10.4); g.lineTo(8.4, 1.6); g.quadraticCurveTo(10, 3, 9.8, 6.4); g.lineTo(8.4, 6.4); },
   shop: g => { g.rect(2.4, 4.2, 7.2, 6); g.moveTo(4.2, 4.2); g.quadraticCurveTo(4.2, 1.8, 6, 1.8); g.quadraticCurveTo(7.8, 1.8, 7.8, 4.2); },

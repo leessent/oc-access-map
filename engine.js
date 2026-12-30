@@ -162,6 +162,9 @@ const GATE = { none: 1, locked: 2, closed: 3 }, GATE_COST = [0, 0, 1000, 80];
 /* where the slope of a piece comes from: 0 to 4 the laser surveys (SOURCE in app.js), 5 nowhere yet: the street is newer than the survey. Its slope is 0 in the data;
    it is drawn gray (BLANK, only for drawing), and a route takes it as if it were half as long again, for nobody knows how steep it is. */
 const UNMEASURED = 5, BLANK = 13, BLANK_FACTOR = 1.5;
+/* the upper bits of that byte: how much of a sidewalk, path or trail lies under trees in the air photos of 2022 and 2024, from 0 (none) to 7 (all of it). For a shadier way a meter
+   in the sun counts as 3.5 m; how much longer the way may get is limited below (SHADIER). */
+const SHADE_TOP = 7, SUN = Array.from({ length: SHADE_TOP + 1 }, (_, t) => 1 + 2.5 * (1 - t / SHADE_TOP));
 class Group {
   constructor(id, buffer) {
     const v = new DataView(buffer);
@@ -185,13 +188,13 @@ class Group {
       nx[i] = px(lo / 1e6); ny[i] = py(la / 1e6);
     }
     const pa = this.pa = new Int32Array(np), pb = this.pb = new Int32Array(np), slope = this.slope = new Float32Array(np);
-    const kind = this.kind = new Uint8Array(np), source = this.source = sources.slice(), priv = this.priv = new Uint8Array(np), main = this.main = new Uint8Array(np);
+    const kind = this.kind = new Uint8Array(np), source = this.source = sources.map(b => b & 15), shade = this.shade = sources.map(b => b >> 4), priv = this.priv = new Uint8Array(np), main = this.main = new Uint8Array(np);
     const walk = this.walk = new Uint8Array(np), style = this.style = new Uint8Array(np);
     for (let c = 0, di = 0, si = 0; c < nc; c++) {
       const w = table[2 * c], count = table[2 * c + 1], k = w & 255, flags = (w >> 8) & 255;
       for (let j = 0, node = 0, previous = 0; j < count; j++) {
         node += deltas[di + j];
-        if (j) { pa[si] = previous; pb[si] = node; slope[si] = slopes[si] / 1000; kind[si] = k; priv[si] = flags & 2 ? 1 : 0; main[si] = flags & 1; walk[si] = k === 1 ? (flags >> 2) & 15 : (flags >> 2) & 3; style[si] = (k === 5 || k === 6) && walk[si] === 1 ? GAP : sources[si] === UNMEASURED && k !== GAP && k !== 7 ? BLANK : k === 4 && walk[si] === SIDEWALK.none ? THIN : k; si++; }
+        if (j) { pa[si] = previous; pb[si] = node; slope[si] = slopes[si] / 1000; kind[si] = k; priv[si] = flags & 2 ? 1 : 0; main[si] = flags & 1; walk[si] = k === 1 ? (flags >> 2) & 15 : (flags >> 2) & 3; style[si] = (k === 5 || k === 6) && walk[si] === 1 ? GAP : source[si] === UNMEASURED && k !== GAP && k !== 7 ? BLANK : k === 4 && walk[si] === SIDEWALK.none ? THIN : k; si++; }
         previous = node;
       }
       di += count;
@@ -398,9 +401,9 @@ async function slopeTile(z, x, y, limit) {
 }
 
 /* ---------- crossings and what OpenStreetMap records about their curbs ---------- */
-/* 6 to 9: a ramp is likely, for nearly all crossings of that kind have one: walk signals or a marked crosswalk, yellow pads, a newer area, a ramp on one side */
+/* 6 to 10: a ramp is likely, for nearly all crossings of that kind have one: walk signals or a marked crosswalk, yellow pads, a newer area, a ramp on one side, yellow pads in the air photos */
 const CURB = { unknown: 0, lowered: 1, flush: 2, none: 3, raised: 4, rolled: 5, likely: 6 };
-const goodCurb = c => c === 1 || c === 2 || c === 3, likelyCurb = c => c >= 6 && c <= 9;
+const goodCurb = c => c === 1 || c === 2 || c === 3, likelyCurb = c => c >= 6 && c <= 10;
 const caution = c => c === CURB.raised ? 0 : c === CURB.rolled ? 1 : likelyCurb(c) ? 3 : goodCurb(c) ? 4 : 2;
 function pointGrid(la, lo) {                   // la, lo in degrees
   const n = la.length, nx = new Float64Array(n), ny = new Float64Array(n), ids = new Int32Array(n);
@@ -499,7 +502,7 @@ class Graph {
     for (const g of squares) { most += g.nodeCount; pieces += g.pa.length + g.missing.length / 4; }
     const index = new NodeIndex(most), ila = new Int32Array(most), ilo = new Int32Array(most), height = new Float32Array(most);
     let ea = new Int32Array(pieces), eb = new Int32Array(pieces), slope = new Float32Array(pieces), length = new Float32Array(pieces);
-    let kind = new Uint8Array(pieces), walk = new Uint8Array(pieces), priv = new Uint8Array(pieces), src = new Uint8Array(pieces), extra = new Float32Array(pieces), nn = 0, ne = 0;
+    let kind = new Uint8Array(pieces), walk = new Uint8Array(pieces), priv = new Uint8Array(pieces), src = new Uint8Array(pieces), tree = new Uint8Array(pieces), extra = new Float32Array(pieces), nn = 0, ne = 0;
     const snap = new Uint8Array(most);
     for (const g of squares) {
       const local = new Int32Array(g.nodeCount).fill(-1), { at, meters } = g.extra;
@@ -514,7 +517,7 @@ class Graph {
         if (k === 7 || k === 8) continue;      // steps and streets with no sidewalk are never used
         const a = node(g.pa[i]), b = node(g.pb[i]);
         if (a === b) continue;
-        ea[ne] = a; eb[ne] = b; slope[ne] = g.slope[i]; kind[ne] = k; walk[ne] = g.walk[i]; priv[ne] = g.priv[i]; src[ne] = g.source[i]; extra[ne] = more;
+        ea[ne] = a; eb[ne] = b; slope[ne] = g.slope[i]; kind[ne] = k; walk[ne] = g.walk[i]; priv[ne] = g.priv[i]; src[ne] = g.source[i]; tree[ne] = g.shade[i]; extra[ne] = more;
         length[ne] = metersBetween(ila[a] / 1e6, ilo[a] / 1e6, ila[b] / 1e6, ilo[b] / 1e6);
         if (g.main[i] && k <= 6) { snap[a] = 1; snap[b] = 1; }
         ne++;
@@ -533,7 +536,7 @@ class Graph {
       ne++;
     }
     ea = ea.subarray(0, ne); eb = eb.subarray(0, ne); slope = slope.subarray(0, ne); length = length.subarray(0, ne);
-    kind = kind.subarray(0, ne); walk = walk.subarray(0, ne); priv = priv.subarray(0, ne); src = src.subarray(0, ne); extra = extra.subarray(0, ne);
+    kind = kind.subarray(0, ne); walk = walk.subarray(0, ne); priv = priv.subarray(0, ne); src = src.subarray(0, ne); tree = tree.subarray(0, ne); extra = extra.subarray(0, ne);
     // gates: a route goes through one by way of the two pieces that meet there
     const gate = new Uint8Array(nn);
     for (const { gates: q } of squares) for (let i = 0; i < q.n; i++) { const n = index.get(q.la[i], q.lo[i]); if (n >= 0) gate[n] = q.type[i]; }
@@ -564,7 +567,7 @@ class Graph {
       if (k === GAP || k === STREET) { const v = Math.max(legs[n] > 2 ? a : 0, legs[m] > 2 ? b : 0); if (v) extra[e] = Math.max(extra[e], THROUGH[v]); }
       else if ((k === 2 || k === 3 || k === LOT || k === 6 || k === TRAIL) && !a !== !b) extra[e] = Math.max(extra[e], ACROSS[Math.max(a, b)]);
     }
-    Object.assign(this, { squares, box, nn, ne, ila, ilo, height, ea, eb, slope, length, kind, walk, priv, src, firstUnmarked, extra, gate, off, adjV, adjE, adjD });
+    Object.assign(this, { squares, box, nn, ne, ila, ilo, height, ea, eb, slope, length, kind, walk, priv, src, tree, firstUnmarked, extra, gate, off, adjV, adjE, adjD });
     this.spot = this.placeSpots();
     let count = 0;
     for (let i = 0; i < nn; i++) count += snap[i];
@@ -639,12 +642,12 @@ class Graph {
   /** Meters each piece counts as, taken from ea to eb and back, for these limits. Past them there is no way through, unless
       `over`: then a meter costs something at once and more and more the steeper it is. Worked out once per search setting. */
   costs(o) {
-    const key = o.maxUp + '/' + o.maxDown + '/' + !!o.avoidStreets + '/' + !!o.over;
+    const key = o.maxUp + '/' + o.maxDown + '/' + !!o.avoidStreets + '/' + !!o.over + '/' + !!o.shade;
     if (this.costKey === key) return;
-    const { ne, slope, length, kind, walk, spot, extra, firstUnmarked } = this, C1 = this.c1 || new Float64Array(ne), C2 = this.c2 || new Float64Array(ne);
+    const { ne, slope, length, kind, walk, spot, tree, extra, firstUnmarked } = this, C1 = this.c1 || new Float64Array(ne), C2 = this.c2 || new Float64Array(ne);
     const spotCost = along => { const lim = along > 0 ? o.maxUp : o.maxDown, steep = Math.abs(along); return steep > lim && lim < 1 ? Math.min(1000, 5000 * (steep - lim)) : 0; };
     for (let e = 0; e < ne; e++) {
-      const kf = this.factor(e, o);
+      const kf = this.factor(e, o) * (o.shade ? SUN[tree[e]] : 1);
       if (kf === Infinity) { C1[e] = C2[e] = Infinity; continue; }
       const len = length[e], fixed = (kind[e] === CROSSING ? CROSSING_BY[walk[e]] : 0) + (e >= firstUnmarked ? UNMARKED_COST + CROSSING_COST * Math.max(0, Math.ceil(len / 4.5) - 1) : 0) + extra[e] + this.gates(e);
       for (let q = 0; q < 2; q++) {
@@ -696,7 +699,7 @@ class Graph {
 
   result(p, kind, o) {
     const { up: myUp, down: myDown } = o.own || { up: o.maxUp, down: o.maxDown }, n = p.nodes.length, r = {
-      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0, noWalk: 0, unsure: 0, beside: 0, found: 0, bare: 0, blank: 0, gates: 0, locked: 0, gateAt: [],
+      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0, noWalk: 0, unsure: 0, beside: 0, found: 0, bare: 0, blank: 0, shade: 0, gates: 0, locked: 0, gateAt: [],
       meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1), walks: new Uint8Array(n - 1), blanks: new Uint8Array(n - 1)
     };
     r.height[0] = this.height[p.nodes[0]];
@@ -705,7 +708,7 @@ class Graph {
       if (kd === CROSSING) { if (before !== CROSSING) { r.crossings++; bare = false; } if ((this.walk[e] & 3) === NOTE.bare && !bare) { bare = true; r.bare++; } } else if (kd === 0 && this.walk[e] === NOTE.likely) r.found += len;
       before = r.kinds[k] = kd; r.walks[k] = this.walk[e];
       if (Math.abs(along) > (along > 0 ? myUp : myDown)) { r.steepSpots++; if (Math.abs(along) > r.steepestSpot) { r.steepestSpot = Math.abs(along); r.steepestSpotUp = along > 0; } }
-      r.meters += len;
+      r.meters += len; r.shade += len * this.tree[e] / SHADE_TOP;
       if (k < n - 2) { const t = this.gate[p.nodes[k + 1]]; if (t === GATE.locked) r.locked++; else if (t === GATE.closed) r.gates++; if (t) r.gateAt.push([k + 1, t]); }
       if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len; else if (kd === GAP) r.beside += len; else if (kd === STREET) { if (this.walk[e] === SIDEWALK.none) r.noWalk += len; else if (this.walk[e] === SIDEWALK.unknown) r.unsure += len; }
       if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] === UNMEASURED) { r.blank += len; r.blanks[k] = 1; } else if (this.src[e] <= 1 || this.src[e] === 4 || this.src[e] === 6) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
@@ -862,7 +865,7 @@ function grades(r) {
 }
 /** {route} or {problem}. `extra`: percent the limits are raised by on this trip; the person's own ones still say what is over.
     `atMost`: only a route within the limits will do, and only one of so many meters. `exact`: join the nearest path, whatever house is there (for tests). */
-async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exact }) {
+async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exact, shade }) {
   await ready;
   if (!covers(from.lat, from.lon)) return { problem: 'startOutside' };
   if (!covers(to.lat, to.lon)) return { problem: 'endOutside' };
@@ -870,7 +873,7 @@ async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exac
   if (!ids.length) return { problem: 'outside' };
   if (ids.length > 16) return { problem: 'far' };
   // first the squares close to the two places; more of them only if a better way might lead through there
-  const ends = both(around(from, 450), around(to, 450)), o = { maxUp: raised(up, extra) / 100, maxDown: raised(down, extra) / 100, avoidStreets, only: !!atMost, exact, own: { up: up / 100, down: down / 100 } };
+  const ends = both(around(from, 450), around(to, 450)), o = { maxUp: raised(up, extra) / 100, maxDown: raised(down, extra) / 100, avoidStreets, only: !!atMost, exact, shade, own: { up: up / 100, down: down / 100 } };
   let g, r, box = both(ends, roomFor(from, to, atMost ? atMost + 900 : 1.5 * distance(from.lat, from.lon, to.lat, to.lon) + 600));
   for (let turn = 1; ; turn++) {
     g = await graphOf(box, ids);
@@ -906,6 +909,19 @@ async function shorter({ from, to, up, down, avoidStreets, meters }) {
     if (r && r.kind === 'shorter' && r.meters <= meters * 2 / 3 && meters - r.meters >= 400) return { route: r, extra };
   }
   return {};
+}
+
+/** A way with much more shade than this one: at least 10 points more of it under trees, at most 30% and 60 m longer, and within the limits as well. {route} or {}. */
+const SHADIER = { points: 0.1, longer: 1.3, meters: 60 };
+async function shadier({ from, to, up, down, avoidStreets, extra, meters, shade }) {
+  const mine = trips;
+  if (meters < 300 || shade > 0.8 * meters) return {};
+  await new Promise(go => setTimeout(go));
+  if (trips !== mine) return {};
+  const most = SHADIER.longer * meters + SHADIER.meters, { route: r } = await route({ from, to, up, down, avoidStreets, extra, atMost: most, shade: true });
+  if (!r || r.kind === 'nearby' || r.kind === 'gentlest' || r.meters > most || r.shade / r.meters < shade / meters + SHADIER.points) return {};
+  if (extra && r.kind === 'within') r.kind = 'shorter';
+  return { route: r };
 }
 
 /* ---------- the curbs of the crossings a route uses ---------- */
@@ -1245,12 +1261,17 @@ class Places {
     const n = np + nf + nv;
     this.also = new Array(n).fill(null);         // what else people call it: "dmv", "train station"
     this.big = new Uint8Array(n);                // hospitals, colleges, malls, stations...
+    this.note = new Map();
     this.wheel = new Uint8Array(n);              // recorded for wheelchairs: 1 accessible, 2 partly, 3 not
     this.names = new Array(n); this.kinds = new Uint8Array(n); this.la = new Int32Array(n); this.lo = new Int32Array(n);
     for (let i = 0; i < n; i++) {
       const s = s16(), tab = s.indexOf('\t');
       this.names[i] = tab < 0 ? s : s.slice(0, tab);
-      if (tab >= 0) this.also[i] = s.slice(tab + 1).split(';');          // written the way searchKey writes them
+      if (tab >= 0) {                              // the other names, written the way searchKey writes them; then what to say about it: the buses at a stop, the spaces of a lot
+        const [also, note] = s.slice(tab + 1).split('\t');
+        if (also) this.also[i] = also.split(';');
+        if (note) this.note.set(i, note);
+      }
       if (i < np) { const k = v.getUint8(o++); this.kinds[i] = k & 15; this.wheel[i] = k >> 4 & 3; this.big[i] = k >> 7; } else this.kinds[i] = i < np + nf ? STREET_KIND : VILLAGE_KIND;
       this.la[i] = v.getInt32(o, true); this.lo[i] = v.getInt32(o + 4, true); o += 8;
     }
@@ -1411,17 +1432,17 @@ class Places {
       // what else it is called counts like the name ("dmv", "gas station"), and a well-known place comes before the small ones near it
       const also = this.also[i], called = also && (also.includes(q) || also.includes(one)), own = k === q || k === long;
       const rank = own || called ? 0 : k.startsWith(q) || k.startsWith(long) || has(k, q) || has(k, long) || also && also.some(a => a.startsWith(q) || has(a, q)) ? 1 : 2;
-      const type = kind < this.types.length ? this.types[kind] : '', m = away(la, lo), late = kind === VILLAGE_KIND || type === 'city' ? 0 : kind === STREET_KIND ? 4 : ['school', 'park', 'center', 'station'].includes(type) ? 1 : type === 'stop' ? 3 : 2;
+      const type = kind < this.types.length ? this.types[kind] : '', m = away(la, lo), late = kind === VILLAGE_KIND || type === 'city' ? 0 : kind === STREET_KIND ? 4 : ['school', 'park', 'center', 'station'].includes(type) ? 1 : type === 'stop' ? 3 : (type === 'parking' || type === 'water') && !called && !k.startsWith(q) ? 40 : 2;      // the parking beside a place comes after the place
       found.push({ rank, i, m, far: m + 400 * late + (called && !own ? 0 : 40 * Math.max(0, k.length - q.length)) - (rank && this.big[i] ? 6000 : 0) - (own && type === 'city' ? 1e7 : 0) });
     }
     found.sort((a, b) => a.rank - b.rank || a.far - b.far || a.i - b.i);
     const seen = new Map();                    // listed twice, as a point and as a building: shown once
     for (const f of found) {
-      const i = f.i, la = this.la[i] / 1e5, lo = this.lo[i] / 1e5, name = this.names[i], twins = seen.get(name) || [];
+      const i = f.i, la = this.la[i] / 1e5, lo = this.lo[i] / 1e5, name = this.names[i], note = this.note.get(i) || '', twins = seen.get(name + note) || [];       // two stops of one name with other buses are two
       if (twins.some(t => distance(t[0], t[1], la, lo) < 60)) continue;
-      twins.push([la, lo]); seen.set(name, twins);
+      twins.push([la, lo]); seen.set(name + note, twins);
       const kind = this.kinds[i];
-      hits.push({ id: i, title: name, kind: kind === VILLAGE_KIND ? 'area' : kind === STREET_KIND ? 'street' : this.types[kind], area: kind === VILLAGE_KIND ? '' : this.area(la, lo), meters: f.m, lat: la, lon: lo, wheel: this.wheel[i] });
+      hits.push({ id: i, title: name, kind: kind === VILLAGE_KIND ? 'area' : kind === STREET_KIND ? 'street' : this.types[kind], area: kind === VILLAGE_KIND ? '' : this.area(la, lo), meters: f.m, lat: la, lon: lo, wheel: this.wheel[i], note });
       if (hits.length >= limit) break;
     }
     return hits;
@@ -1433,10 +1454,10 @@ class Places {
       if (this.kinds[i] >= this.types.length || skip.has(this.kinds[i])) continue;
       const la = this.la[i] / 1e5, lo = this.lo[i] / 1e5;
       if (Math.abs(la - lat) * 111320 > meters || distance(lat, lon, la, lo) > meters) continue;
-      const twins = byName.get(this.keys[i]) || [];
+      const note = this.note.get(i) || '', twins = byName.get(this.keys[i] + note) || [];
       if (twins.some(t => distance(t[0], t[1], la, lo) < 60)) continue;
-      twins.push([la, lo]); byName.set(this.keys[i], twins);
-      out.push({ name: this.names[i], kind: this.types[this.kinds[i]], lat: la, lon: lo, wheel: this.wheel[i] });
+      twins.push([la, lo]); byName.set(this.keys[i] + note, twins);
+      out.push({ name: this.names[i], kind: this.types[this.kinds[i]], lat: la, lon: lo, wheel: this.wheel[i], note });
     }
     return out;
   }
@@ -1552,7 +1573,7 @@ async function join(g, p) {
 }
 
 const CALLS = {
-  start, route, shorter, reach, tap, address,
+  start, route, shorter, shadier, reach, tap, address,
   tile: ({ z, x, y, limit }) => slopeTile(z, x, y, limit),
   far: ({ z, x, y }) => getPacked('s/' + z + '/' + x + '/' + y + '.bin'),
   base: ({ z, x, y }) => getPacked('t/' + z + '/' + x + '/' + y + '.bin'),
