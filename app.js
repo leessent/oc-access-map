@@ -292,8 +292,8 @@ VIEWS.route = p => {
   p.className = R.only ? '' : 'scrolls' + (inputs && r ? ' more' : '');
   if (R.only && r) { p.innerHTML = graphHTML(r, true); graph(); return; }
   let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>&nbsp;·&nbsp; ' + esc(LF('about %ld min', minutes(r))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
-  if (r && !inputs) h += '<button data-do="share" aria-label="' + esc(L('Share this route')) + '" title="' + esc(L('Share this route')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('share') + '</button>';
-  if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
+  if (r && !inputs) h += '<button data-do="share" aria-label="' + esc(L('Share this route')) + '" title="' + esc(L('Share this route')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('share') + '</button>';
+  if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
   if (r && R.editing) h += '<button class="link" data-do="fold" style="padding:0 6px">' + esc(L('Done')) + '</button>';
   h += '<button class="x" data-do="closeRoute" aria-label="' + esc(L('Close route')) + '">' + icon('x') + '</button></div>';
   if (!inputs && from && R.to) h += '<div class="row"><div class="grow" style="display:grid;gap:4px" aria-label="' + esc(LF('%@ to %@', from, R.to.name)) + '">' + endLine(from) + endLine(R.to.name, true) + '</div><button class="link" data-do="editRoute">' + esc(L('Change')) + '</button></div>';
@@ -351,7 +351,7 @@ function numbers(r) {
   return '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(LF('%ld ft', Math.round(r.climb * 3.28084)), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
 }
 function summary(r) {
-  const from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:12.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
+  const from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:13.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
   let h = '';
   if (curbs) h += line(curbs, r.curbs.raised > 0);
   for (const e of r.ends || []) if (e.meters > 100) h += line(LF(e.start ? 'No path is mapped for the first %@ from %@.' : 'No path is mapped for the last %@ to %@.', distance(e.meters), e.name), true);
@@ -482,6 +482,7 @@ function stepWords(r, to) {
 const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);
 
 /* the height graph: where the climbs and the steep stretches are, never drawn more than 5 times steeper than the ground */
+const GRAPH_LEFT = 58;                          // room for the heights beside it; .axis in app.css has the same
 const graphHTML = (r, playing) => '<div><div class="graphbar"><span id="g-say"></span><button class="btn s" data-do="play" aria-label="' + esc(L(S.route.playing ? 'Pause the route preview' : 'Play the route from start to end')) + '">' + solid(S.route.playing ? 'pause' : 'play') + esc(L(S.route.playing ? 'Pause' : 'Play')) + '</button>' +
   (playing ? '<button class="btn s" data-do="showAll" aria-label="' + esc(L('Show route details')) + '">' + icon('up') + '</button>' : '<button class="btn s" data-do="tall">' + icon(S.route.tall ? 'shrink' : 'updown') + esc(L(S.route.tall ? 'Real scale' : 'Stretch height')) + '</button>') + '</div>' +
   '<canvas class="graph" id="graph" tabindex="0" role="img"></canvas><div class="axis"><span>' + esc(L('Start')) + '</span><span>' + esc(distance(r.at[r.at.length - 1])) + '</span></div></div>';
@@ -490,12 +491,12 @@ function graph() {
   const r = R.r, n = r.at.length, dpr = Math.min(3, devicePixelRatio || 1), W_ = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'), ramp = new RAMP.RouteRamp(S.up / 100, S.down / 100);
   if (!W_) return;
   c.width = W_ * dpr; c.height = H * dpr; g.scale(dpr, dpr);
-  const total = Math.max(1, r.at[n - 1]), left = 52, strip = 6, w = Math.max(1, W_ - left), h = H - strip - 5;
+  const total = Math.max(1, r.at[n - 1]), left = GRAPH_LEFT, strip = 6, w = Math.max(1, W_ - left), h = H - strip - 5;
   let low = Infinity, high = -Infinity; for (const v of r.height) { if (v < low) low = v; if (v > high) high = v; }
   const span = R.tall ? Math.max(1.5, high - low) : Math.max(3, high - low, total * (h / w) / 5), bottom = low - (span - (high - low)) / 2, X = i => left + w * r.at[i] / total, Y = v => h * (1 - (v - bottom) / span), lowFt = Math.round(low * 3.28084), highFt = Math.round(high * 3.28084);
   g.fillStyle = 'rgba(120,130,140,.14)'; g.beginPath(); g.moveTo(left, h); for (let i = 0; i < n; i++) g.lineTo(X(i), Y(r.height[i])); g.lineTo(left + w, h); g.closePath(); g.fill();
   g.strokeStyle = 'rgba(120,130,140,.45)'; g.lineWidth = .5; g.setLineDash([3, 3]); for (const v of highFt === lowFt ? [high] : [high, low]) { g.beginPath(); g.moveTo(left, Y(v)); g.lineTo(left + w, Y(v)); g.stroke(); } g.setLineDash([]);
-  g.fillStyle = '#506274'; g.font = '11.5px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'right';
+  g.fillStyle = '#506274'; g.font = '13px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'right';
   if (highFt === lowFt) { g.textBaseline = 'middle'; g.fillText(LF('%ld ft', highFt), left - 6, Y(high)); } else { g.textBaseline = 'bottom'; g.fillText(LF('%ld ft', highFt), left - 6, Math.max(Y(high), 14)); g.textBaseline = 'top'; g.fillText(LF('%ld ft', lowFt), left - 6, Math.min(Y(low), h - 13)); }
   g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; const steepOnes = [];
   for (let j = 1, from = 1; j < n; j++) {
@@ -525,7 +526,7 @@ function scrub(i, follow) {
   if (!follow && !M.visible(x, y)) M.go(x, y, { duration: 300 });
 }
 { let on = false;
-  const move = e => { const c = $('graph'), r = S.route.r, b = c.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - b.left - 52) / Math.max(1, b.width - 52))); if (S.route.playing) stopPlay(true); scrub(indexAt(r, f * r.at[r.at.length - 1])); };
+  const move = e => { const c = $('graph'), r = S.route.r, b = c.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - b.left - GRAPH_LEFT) / Math.max(1, b.width - GRAPH_LEFT))); if (S.route.playing) stopPlay(true); scrub(indexAt(r, f * r.at[r.at.length - 1])); };
   document.addEventListener('pointerdown', e => { if (e.target.id !== 'graph') return; on = true; e.target.setPointerCapture(e.pointerId); move(e); });
   document.addEventListener('pointermove', e => { if (on && $('graph')) move(e); });
   for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { on = false; });
