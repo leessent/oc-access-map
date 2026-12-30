@@ -886,9 +886,9 @@ async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exac
   }
   if (extra && r.kind === 'within') r.kind = 'shorter';
   r.grades = grades(r);
-  r.curbs = curbsOf(r, g.squares);
   const xs = r.line.map(p => px(p[0])), ys = r.line.map(p => py(p[1])), m = perMeterAt(from.lat) * 60, near = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m];
   r.steps = await stepsOf(r, g.squares, ids.filter(id => touches(GROUPS.find(a => a.id === id).box, near)));
+  cornersOf(r); r.curbs = curbsOf(r, g.squares);
   return { route: r };
 }
 
@@ -924,12 +924,19 @@ function curbOn(squares, line, i0, i1, meters) {
   });
   return curb;
 }
+/** Two streets crossed one after the other at a corner are two crossings: the steps know, from the streets' names. */
+function cornersOf(r) {
+  r.corners = r.steps.filter((s, k) => k && s.cat === CROSS && r.steps[k - 1].cat === CROSS && r.kinds[s.at] === CROSSING && r.kinds[s.at - 1] === CROSSING).map(s => s.at);
+  if (!r.corners.length) return;
+  r.crossings += r.corners.length; r.bare = 0;
+  for (let i = 0, bare = false; i < r.kinds.length; i++) { if (r.kinds[i] !== CROSSING) continue; if (!i || r.kinds[i - 1] !== CROSSING || r.corners.includes(i)) bare = false; if ((r.walks[i] & 3) === NOTE.bare && !bare) { bare = true; r.bare++; } }
+}
 function curbsOf(r, squares) {
   const s = { ramps: 0, raised: 0, rolled: 0, likely: 0, unknown: 0, raisedAt: [] }, n = r.kinds.length;
   for (let i = 0; i < n;) {
     if (r.kinds[i] !== CROSSING) { i++; continue; }
     let j = i;
-    while (j + 1 < n && r.kinds[j + 1] === CROSSING) j++;
+    while (j + 1 < n && r.kinds[j + 1] === CROSSING && !r.corners.includes(j + 1)) j++;
     const k = curbOn(squares, r.line, i, j + 1, 4);
     if (goodCurb(k)) s.ramps++;
     else if (k === CURB.raised) { s.raised++; s.raisedAt.push(i); }
@@ -1019,13 +1026,21 @@ async function stepsOf(r, squares, ids) {
     }
     pieces.push({ kind: k, walk: r.walks[i], cat, name, length, slope: r.slope[i + 1], blank: r.blanks[i] });
   }
-  // stretches of one kind along one street; one crossing stays one step even when split at a median
-  const legs = [], len = l => r.at[l.last + 1] - r.at[l.first];
+  // stretches of one kind along one street; one crossing stays one step even when split at a median, but another street,
+  // crossed in another direction, is a crossing of its own
+  const legs = [], len = l => r.at[l.last + 1] - r.at[l.first], way = i => bearing(r.line[i], r.line[i + 1]);
   pieces.forEach((p, i) => {
-    const last = legs[legs.length - 1];
-    if (last && last.cat === p.cat && (last.name === p.name || p.cat === CROSS)) { last.last = i; if (last.name === null) last.name = p.name; }
-    else legs.push({ cat: p.cat, name: p.name, first: i, last: i });
+    const last = legs[legs.length - 1], clear = p.kind === CROSSING && p.length >= 3;
+    let other = false;
+    if (clear && last && last.cat === CROSS && last.name !== null && p.name !== null && last.name !== p.name && last.way >= 0) { const d = Math.abs(way(i) - last.way) % 180; other = Math.min(d, 180 - d) > 50; }
+    if (last && last.cat === p.cat && (last.name === p.name || p.cat === CROSS) && !other) { last.last = i; if (last.name === null) last.name = p.name; }
+    else legs.push({ cat: p.cat, name: p.name, first: i, last: i, way: -1 });
+    if (clear) legs[legs.length - 1].way = way(i);
   });
+  for (let k = 1; k < legs.length;) {          // too short to be a street of its own
+    const a = legs[k - 1], l = legs[k];
+    if (a.cat === CROSS && l.cat === CROSS && Math.min(len(a), len(l)) < 7) { if (len(l) > len(a)) a.name = l.name; a.last = l.last; legs.splice(k, 1); } else k++;
+  }
   for (let changed = true; changed;) {
     changed = false;
     for (let i = 0; i < legs.length;) {        // short stretches join a neighbor

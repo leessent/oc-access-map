@@ -320,14 +320,26 @@ class AccessMap {
   showEnds(a, b) { this.set('ends', all([a && feature('Point', [a.lon, a.lat], { i: 'pin-a' }), b && feature('Point', [b.lon, b.lat], { i: 'pin-b' })].filter(Boolean))); }
   showDot(p) { this.set('dot', p ? feature('Point', p, { i: 'here' }) : NONE); }
   /** The piece, crossing or steep spot a card is about: on a slope an arrow that points uphill, and beside it what that means ("7.4% uphill"). */
-  showMark(m, says) {
-    this.marked = null;
+  showMark(m, says, sign) {
+    this.marked = null; this.signed = sign ? m : null;
     if (!m) { this.set('mark', NONE); return; }
     if (m.line) {
       const [a, b] = m.line, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], up = Math.abs(m.slope) >= .005, k = m.slope > 0 ? 1 : -1;
       const r = Math.atan2((b[0] - a[0]) * k * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * k) * 180 / Math.PI, f = [feature('LineString', m.line), feature('Point', mid, { i: up ? 'tap-up' : 'tap-ring', r: up ? r : 0 })];
       this.saying(f, a, b, mid, up && says);
-    } else { const p = [m.lon, m.lat]; this.saying([feature('Point', p, { i: 'tap-ring' })], p, p, p, says); }
+    } else { const p = [m.lon, m.lat]; this.saying([feature('Point', p, { i: sign ? this.signOf(sign) : 'tap-ring' })], p, p, p, says); }
+  }
+  /** A restroom, parking or a stop beside the destination: its white sign on a navy disc. */
+  signOf(name) {
+    const id = 'sign-' + name;
+    if (!this.map.hasImage(id)) this.map.addImage(id, drawn(44, 44, g => {
+      for (const [c, r] of [['#fff', 20], [NAVY, 17.5]]) { g.beginPath(); g.arc(22, 22, r, 0, 7); g.fillStyle = c; g.fill(); }
+      g.fillStyle = g.strokeStyle = '#fff';
+      if (name === 'parking') { g.font = '800 23px ' + FONT.join(','); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', 22.5, 23); return; }
+      const p = new Path2D(PATHS[name].match(/ d="([^"]+)"/)[1]); g.translate(11, 11); g.scale(22 / 24, 22 / 24);
+      if (name === 'restroom') g.fill(p); else { g.lineWidth = 2.4; g.lineCap = g.lineJoin = 'round'; g.stroke(p); }
+    }), { pixelRatio: PR });
+    return id;
   }
   saying(f, a, b, mid, says) {
     if (!says) { this.set('mark', all(f)); return; }

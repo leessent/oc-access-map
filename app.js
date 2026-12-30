@@ -313,7 +313,7 @@ VIEWS.route = p => {
 const NEAR = { restroom: ['restroom', 'Restroom'], access: ['restroom', 'Restroom, wheelchair accessible'], parking: ['parking', 'Accessible parking'], stop: ['bus'] };
 const busesOf = p => p.buses.slice(0, 4).join(', ') + (p.buses.length > 4 ? ' +' + (p.buses.length - 4) : '');
 const nearSays = p => p.kind === 'stop' ? LF('Bus %@', busesOf(p)) : L(NEAR[p.kind][1]) + (p.kind === 'parking' && p.note ? ', ' + noteOf(p.note) : '');
-const nearChips = R => !R.near || !R.near.length ? '' : '<div class="near" role="group" aria-label="' + esc(L('Near the destination')) + '">' + R.near.map((p, i) => '<button class="btn s" data-do="nearHit" data-v="' + i + '" title="' + esc(LF('%@, %@ from the destination', nearSays(p), distance(p.meters))) + '">' + icon(NEAR[p.kind][0]) + '<span class="sr">' + esc(p.kind === 'stop' ? LF('Bus %@', '').trim() : nearSays(p)) + ' </span>' + (p.kind === 'stop' ? '<span>' + esc(busesOf(p)) + '</span> ' : '') + '<small>' + esc(distance(p.meters)) + '</small></button>').join('') + '</div>';
+const nearChips = R => !R.near || !R.near.length ? '' : '<div class="near" role="group" aria-label="' + esc(L('Near the destination')) + '">' + R.near.map((p, i) => '<button class="btn s" data-do="nearHit" data-v="' + i + '" aria-pressed="' + (M.signed === p) + '" title="' + esc(LF('%@, %@ from the destination', nearSays(p), distance(p.meters))) + '">' + icon(NEAR[p.kind][0]) + '<span class="sr">' + esc(p.kind === 'stop' ? LF('Bus %@', '').trim() : nearSays(p)) + ' </span>' + (p.kind === 'stop' ? '<span>' + esc(busesOf(p)) + '</span> ' : '') + '<small>' + esc(distance(p.meters)) + '</small></button>').join('') + '</div>';
 const wayRow = (go, title, text, warn) => '<button class="reach way' + (warn ? ' warn' : '') + '" data-do="' + go + '"><span>' + esc(title) + (text ? '<small>' + esc(text) + '</small>' : '') + '</span><em>' + esc(L('Show')) + '</em></button>';
 /** What is over the limits on the same way back: a slope that is fine to go down can be too steep to come back up. */
 const backOver = r => r.down > S.up / 100 + 1e-6 ? ['Going back the same way is over your limit, up to %@ uphill.', r.down] : r.up > S.down / 100 + 1e-6 ? ['Going back the same way is over your limit, up to %@ downhill.', r.up] : null;
@@ -914,7 +914,8 @@ const DO = {
   startNav() { nav.start(); }, endNav() { nav.stop(); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
   voice() { S.nav.voice = !S.nav.voice; keep.set('iam-voice', S.nav.voice ? '1' : '0'); if (!S.nav.voice && window.speechSynthesis) speechSynthesis.cancel(); draw(); },
   north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; nav.look(true); },
-  nearHit(i) { const p = S.route.near[+i]; stopPlay(true); M.showMark(p, nearSays(p)); M.go(p.lon, p.lat, { zoom: Math.max(16.6, M.map.getZoom()) }); },
+  nearHit(i) { const p = S.route.near[+i]; stopPlay(true); M.showMark(p, nearSays(p), NEAR[p.kind][0]); draw();
+    const b = S.route.to; M.fit([Math.min(p.lon, b.lon), Math.min(p.lat, b.lat), Math.max(p.lon, b.lon), Math.max(p.lat, b.lat)], { more: 78, duration: 700 }); },     // the destination too, so it is clear where the place is from there
   share() {
     const R = S.route, text = LF('Wheelchair route, %@, about %ld min', distance(R.r.meters), minutes(R.r.meters)) + (named(R.from) && named(R.to) ? ': ' + LF('%@ to %@', R.from.name, R.to.name) : '');
     return DO.send(text, tripLink(R), 'Share this route');
