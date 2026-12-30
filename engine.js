@@ -1171,6 +1171,15 @@ async function reach({ lat, lon, miles, limit, avoidStreets, exact }) {
   return { ...shape, places: out, blank };
 }
 
+/** What someone may need where a trip ends: a restroom, accessible parking and a stop of a bus that is known, each no more than a quarter mile away and there and back within the limit. */
+async function nearby({ lat, lon, limit, avoidStreets }) {
+  const { places: all = [] } = await reach({ lat, lon, miles: .25, limit, avoidStreets }), list = all.filter(p => p.wheel !== 3 && distance(lat, lon, p.lat, p.lon) > 8 && (p.kind !== 'stop' || /^\d/.test(p.note))), first = kind => list.find(p => p.kind === kind);
+  const any = first('restroom'), wide = first('access'), stop = first('stop');
+  // the buses of all stops around that one: the other side of the street, the next corner
+  if (stop) stop.buses = [...new Set(list.filter(p => p.kind === 'stop' && p.meters <= stop.meters + 120).flatMap(p => p.note.split(', ').map(t => t.split(' ')[0])).filter(t => /^\d/.test(t)))].sort((a, b) => a - b);
+  return [wide && (!any || wide.meters <= any.meters + 150) ? wide : any, first('parking'), stop].filter(Boolean);
+}
+
 /* ---------- places, streets and addresses ---------- */
 const OPTIONAL = new Set(['the', 'a', 'an', 'and', 'of', 'at', 'in', 'on', 'oc', 'ca', 'mall', 'plaza', 'center', 'centre', 'shopping', 'store', 'shop', 'hospital', 'dealer', 'dealership', 'company', 'inc', 'co']);
 const SAME = { saint: 'st', mount: 'mt' }, STREET_KIND = 250, VILLAGE_KIND = 251;
@@ -1557,7 +1566,9 @@ async function join(g, p) {
 }
 
 const CALLS = {
-  start, route, shorter, reach, tap, address,
+  start, route, shorter, reach, nearby, tap, address,
+  /** The best way back, for a trip whose way there is too steep the other way around. */
+  back: ({ from, to, ...rest }) => route({ ...rest, from: to, to: from }),
   tile: ({ z, x, y, limit }) => slopeTile(z, x, y, limit),
   far: ({ z, x, y }) => getPacked('s/' + z + '/' + x + '/' + y + '.bin'),
   base: ({ z, x, y }) => getPacked('t/' + z + '/' + x + '/' + y + '.bin'),

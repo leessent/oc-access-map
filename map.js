@@ -312,19 +312,21 @@ class AccessMap {
     if (m.line) {
       const [a, b] = m.line, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], up = Math.abs(m.slope) >= .005, k = m.slope > 0 ? 1 : -1;
       const r = Math.atan2((b[0] - a[0]) * k * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * k) * 180 / Math.PI, f = [feature('LineString', m.line), feature('Point', mid, { i: up ? 'tap-up' : 'tap-ring', r: up ? r : 0 })];
-      if (up && says) {
-        const id = 'says' + says; let img = this.map.getImage(id);
-        if (!img) { const d = saysLabel(says); this.map.addImage(id, d, { pixelRatio: PR }); img = { data: d }; }
-        this.marked = { f, a, b, mid, id, w: img.data.width / PR, side: '' };
-        this.besideMark();
-      } else this.set('mark', all(f));
-    } else this.set('mark', feature('Point', [m.lon, m.lat], { i: 'tap-ring' }));
+      this.saying(f, a, b, mid, up && says);
+    } else { const p = [m.lon, m.lat]; this.saying([feature('Point', p, { i: 'tap-ring' })], p, p, p, says); }
+  }
+  saying(f, a, b, mid, says) {
+    if (!says) { this.set('mark', all(f)); return; }
+    const id = 'says' + says; let img = this.map.getImage(id);
+    if (!img) { const d = saysLabel(says); this.map.addImage(id, d, { pixelRatio: PR }); img = { data: d }; }
+    this.marked = { f, a, b, mid, id, w: img.data.width / PR, side: '' };
+    this.besideMark();
   }
   /** Those words go beside the arrow, off the line it is on and inside the part of the map that shows. */
   besideMark() {
     const m = this.marked; if (!m) return;
-    const a = this.map.project(m.a), b = this.map.project(m.b), c = this.map.project(m.mid), p = this.pad, across = Math.abs(b.x - a.x) > Math.abs(b.y - a.y);
-    const side = across ? (c.y - 54 > p.top ? 'bottom' : 'top') : c.x + 20 + m.w < this.map.getContainer().clientWidth - p.right - 6 ? 'left' : 'right';      // the side of the words that is next to the arrow
+    const a = this.map.project(m.a), b = this.map.project(m.b), c = this.map.project(m.mid), p = this.pad, fits = c.x + 20 + m.w < this.map.getContainer().clientWidth - p.right - 6, across = Math.abs(b.x - a.x) > Math.abs(b.y - a.y) || !fits && c.x - 20 - m.w < p.left + 6;
+    const side = across ? (c.y - 54 > p.top ? 'bottom' : 'top') : fits ? 'left' : 'right';      // the side of the words that is next to the arrow
     if (side === m.side) return;
     m.side = side; this.set('mark', all(m.f.concat([feature('Point', m.mid, { i: m.id, says: side })])));
   }

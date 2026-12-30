@@ -34,6 +34,7 @@ const PATHS = {
   list: '<path d="M8.6 6h12M8.6 12h12M8.6 18h12M4 6h.01M4 12h.01M4 18h.01"/>', updown: '<path d="M12 3.6v16.8M8 7.6l4-4 4 4M8 16.4l4 4 4-4"/>', shrink: '<path d="M10 19.5V14H4.5M10 14l-6 6M14 4.5V10h5.5M14 10l6-6"/>', swap: '<path d="M8 4v15.5M4.4 7.6 8 4l3.6 3.6M16 20V4.5M12.4 16.4 16 20l3.6-3.6"/>',
   restroom: '<path d="M7 3.6h4.4v7.6H7zM7 11.2h11a5.6 5.6 0 0 1-5.4 5.2h-.4l.7 4H7.8l.6-4.6A6.2 6.2 0 0 1 7 12z"/>', bus: '<path d="M5 6.4A2.4 2.4 0 0 1 7.4 4h9.2A2.4 2.4 0 0 1 19 6.4v10.8H5zM5 11.8h14M7.6 17.2v2.6M16.4 17.2v2.6M8.4 14.5h.01M15.6 14.5h.01"/>',
   food: '<path d="M7 3v18M4.4 3v4.4A2.6 2.6 0 0 0 7 10a2.6 2.6 0 0 0 2.6-2.6V3M17.4 13H14V9.6C14 6.6 15 4.4 17.4 3v18"/>', shop: '<path d="M5.4 8h13.2l1 12.4H4.4zM8.7 10.6V7a3.3 3.3 0 0 1 6.6 0v3.6"/>', park: '<path d="M12 21v-5M12 3 6.6 9.6H9L5.2 16h13.6L15 9.6h2.4z"/>', health: '<path d="M9.4 4h5.2v5.4H20v5.2h-5.4V20H9.4v-5.4H4V9.4h5.4z"/>',
+  share: '<path d="M12 14.4V3.6M7.8 7.6 12 3.4l4.200 4.200M8 10.600H5.600v9.800h12.800v-9.800H16"/>', parking: '<rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.4"/><path d="M9.4 17V7.4h3.5a2.9 2.9 0 0 1 0 5.8H9.4"/>',
   globe: '<circle cx="12" cy="12" r="8.8"/><path d="M3.2 12h17.6M12 3.2c5 5 5 12.6 0 17.6M12 3.2c-5 5-5 12.6 0 17.6"/>', mail: '<rect x="3.4" y="5.4" width="17.2" height="13.2" rx="2.2"/><path d="m4 7 8 6 8-6"/>', trash: '<path d="M4.5 7h15M9.5 7V4.4h5V7M6.6 7l1 13h8.8l1-13"/>', phone: '<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M11 18h2"/>',
   up: '<path d="M12 20V4.6M5.6 11 12 4.6l6.4 6.4"/>', bearR: '<path d="M7 20v-6.4L17.6 5.4M10.2 5.2h7.6v7.6"/>', turnR: '<path d="M6 20v-7a4.2 4.2 0 0 1 4.2-4.2H19M14.4 4.2 19 8.8l-4.6 4.6"/>', around: '<path d="M7 20V9.4a5 5 0 0 1 10 0v6M12.8 11.6l4.2 4.2 4.2-4.2"/>', cross: '<path d="M3.4 12h17.2M7.6 7.6 3.2 12l4.4 4.4M16.4 7.6l4.4 4.4-4.4 4.4"/>',
   flag: '<path d="M5.6 21V4M5.6 5c4.4-2.2 7.6 2 12.8 0v8.4c-5.2 2-8.4-2.2-12.8 0"/>', warn: '<path d="M12 4.2 3 19.6h18zM12 10v4.4M12 17v.1"/>', speak: '<path d="M4 9.4v5.2h3.4L12 18.6V5.4L7.4 9.4zM15.4 9.2a4 4 0 0 1 0 5.6M18 6.4a8 8 0 0 1 0 11.2"/>', mute: '<path d="M4 9.4v5.2h3.4L12 18.6V5.4L7.4 9.4zM16 9.6l4.8 4.8M20.8 9.6 16 14.4"/>',
@@ -114,7 +115,7 @@ function draw() {
   if (held) { const [d, x] = held.split('|'), b = [...p.querySelectorAll('[data-do]')].find(q => q.dataset.do === d && (q.dataset.v || '') === x); if (b) b.focus({ preventScroll: true }); }
   $('top').innerHTML = v === 'reach'
     ? '<button class="pill back" data-do="closeReach">' + icon('prev') + esc(L('Where I can go')) + '</button>'
-    : '<div class="pill brand"><img class="mark" src="icon.png" alt="" width="38" height="38"><div style="min-width:0"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></div></div><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
+    : '<div class="pill brand"><img class="mark" src="icon.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><div style="min-width:0"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></div></div><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
   const more = v === 'home', me = v !== 'reach' && v !== 'nav';
   $('tools').innerHTML = (more ? '<button class="round" data-do="areas" aria-label="' + esc(L('Areas')) + '">' + icon('map') + '</button>' : '') +
     '<div class="zoom"><button data-do="zoom" data-v="1" aria-label="' + esc(L('Zoom in')) + '">' + icon('plus') + '</button><button data-do="zoom" data-v="-1" aria-label="' + esc(L('Zoom out')) + '">' + icon('minus') + '</button></div>' +
@@ -138,9 +139,9 @@ function remember() {
   const deep = shown !== 'home';
   if (deep && !pushed) { history.pushState({ map: 1 }, ''); pushed = true; } else if (!deep && pushed) { pushed = false; skip = true; history.back(); }
 }
-addEventListener('popstate', () => {
+addEventListener('popstate', e => {
   if (skip) { skip = false; return; }
-  if (!pushed) return;
+  if (!pushed || sentTrip() && !e.state) return;      // a link with a trip, opened over the map: hashchange opens it
   pushed = false;
   const open = document.querySelector('dialog[open]');
   if (open) { open.close(); remember(); return; }
@@ -162,6 +163,7 @@ VIEWS.home = p => {
     '<button class="whereto" data-do="where" aria-label="' + esc(L('Where to? Search for a destination')) + '">' + icon('search') + '<span>' + esc(L('Where to?')) + '</span><span class="go">' + icon('right') + '</span></button>' +
     '<div class="short' + (others.length ? '' : ' even') + '">' + [b(h, L('Home'), 'house', 'house'), b(w, L('Work'), 'work', 'work'), ...others.map(q => b(q, q.name, PATHS[q.icon] ? q.icon : 'star')), b(null, L('Add'), 'plus', 'any')].join('<i></i>') + '</div>' +
     '<button class="reach first" data-do="reach">' + icon('reach') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button>' +
+    (installer && !wide() && innerHeight >= 700 && keep.get('iam-noinstall') !== '1' ? '<div class="install"><img src="icon-192.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><b>' + esc(L('Put the map on your home screen')) + '</b><button class="btn s main" data-do="install">' + esc(L('Install')) + '</button><button class="x" data-do="noInstall" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div>' : '') +
     '<p class="sr">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p>';
   hill();
 };
@@ -282,10 +284,12 @@ VIEWS.route = p => {
   p.className = R.only ? '' : 'scrolls' + (inputs && r ? ' more' : '');
   if (R.only && r) { p.innerHTML = graphHTML(r, true); graph(); return; }
   let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>&nbsp;·&nbsp; ' + esc(LF('about %ld min', minutes(r.meters))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
+  if (r && !inputs) h += '<button data-do="share" aria-label="' + esc(L('Share this route')) + '" title="' + esc(L('Share this route')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('share') + '</button>';
   if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
   if (r && R.editing) h += '<button class="link" data-do="fold" style="padding:0 6px">' + esc(L('Done')) + '</button>';
   h += '<button class="x" data-do="closeRoute" aria-label="' + esc(L('Close route')) + '">' + icon('x') + '</button></div>';
   if (!inputs && from && R.to) h += '<div class="row"><div class="grow" style="display:grid;gap:4px" aria-label="' + esc(LF('%@ to %@', from, R.to.name)) + '">' + endLine(from) + endLine(R.to.name, true) + '</div><button class="link" data-do="editRoute">' + esc(L('Change')) + '</button></div>';
+  if (r && !inputs) h += nearChips(R);
   if (inputs) {
     const end = (k, name, what, none) => '<div class="end"><button data-do="pickEnd" data-v="' + k + '"><span class="dot' + (k === 'to' ? ' b' : '') + '"></span><span class="grow"><small>' + esc(L(what)) + '</small><b' + (name ? '' : ' class="quiet"') + '>' + esc(name || L(none)) + '</b></span></button>' + mapButton('pickOnMap', k, what) + '</div>';
     h += '<div class="setup"><div class="ends">' + end('from', from, 'Start', 'Choose a start') + end('to', R.to && R.to.name, 'Destination', 'Choose a destination') + '</div><button class="x" data-do="swap" aria-label="' + esc(L('Swap start and destination')) + '">' + icon('swap') + '</button></div>' + tabs() +
@@ -297,7 +301,7 @@ VIEWS.route = p => {
     if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min at 2.2 mph', minutes(r.meters))) + '</span></p>';
     h += '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
-    h += otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
+    h += wayBack(r) + otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
   } else {
     h += '<p class="small quiet" role="status">' + esc(R.status) + '</p>';
     if (!R.from && !R.to) h += '<button class="link" data-do="example">' + esc(L('Try an example route')) + '</button>';
@@ -305,11 +309,23 @@ VIEWS.route = p => {
   p.innerHTML = h + '</div>';
   if (r && !R.busy) graph();
 };
+/** Beside the destination: a restroom, accessible parking, buses, and how far each is to roll. */
+const NEAR = { restroom: ['restroom', 'Restroom'], access: ['restroom', 'Restroom, wheelchair accessible'], parking: ['parking', 'Accessible parking'], stop: ['bus'] };
+const busesOf = p => p.buses.slice(0, 4).join(', ') + (p.buses.length > 4 ? ' +' + (p.buses.length - 4) : '');
+const nearSays = p => p.kind === 'stop' ? LF('Bus %@', busesOf(p)) : L(NEAR[p.kind][1]) + (p.kind === 'parking' && p.note ? ', ' + noteOf(p.note) : '');
+const nearChips = R => !R.near || !R.near.length ? '' : '<div class="near" role="group" aria-label="' + esc(L('Near the destination')) + '">' + R.near.map((p, i) => '<button class="btn s" data-do="nearHit" data-v="' + i + '" title="' + esc(LF('%@, %@ from the destination', nearSays(p), distance(p.meters))) + '">' + icon(NEAR[p.kind][0]) + '<span class="sr">' + esc(p.kind === 'stop' ? LF('Bus %@', '').trim() : nearSays(p)) + ' </span>' + (p.kind === 'stop' ? '<span>' + esc(busesOf(p)) + '</span> ' : '') + '<small>' + esc(distance(p.meters)) + '</small></button>').join('') + '</div>';
+const wayRow = (go, title, text, warn) => '<button class="reach way' + (warn ? ' warn' : '') + '" data-do="' + go + '"><span>' + esc(title) + (text ? '<small>' + esc(text) + '</small>' : '') + '</span><em>' + esc(L('Show')) + '</em></button>';
+/** What is over the limits on the same way back: a slope that is fine to go down can be too steep to come back up. */
+const backOver = r => r.down > S.up / 100 + 1e-6 ? ['Going back the same way is over your limit, up to %@ uphill.', r.down] : r.up > S.down / 100 + 1e-6 ? ['Going back the same way is over your limit, up to %@ downhill.', r.up] : null;
+function wayBack(r) {
+  const over = r.back && backOver(r);
+  return over ? wayRow('swap', r.back.fine ? LF('Another way back: %@', distance(r.back.meters)) : L('No way back stays within your limits'), LF(over[0], percent(over[1])), !r.back.fine) : '';
+}
 /** The other way there: a much shorter one that is a little over the limits, or back to the gentler one. */
 function otherWay(R) {
   if (!R.other) return '';
   const r = R.other.r, short = r.kind === 'shorter', text = short && r.steepMeters ? LF('%@ of it is over your limits, up to %@.', far(r.steepMeters), percent(r.steepest)) : short || r.kind === 'within' ? withinText(r) : '';
-  return '<button class="reach way" data-do="otherWay"><span>' + esc(LF(short ? 'Shorter way: %@' : 'Gentler way: %@', distance(r.meters))) + (text ? '<small>' + esc(text) + '</small>' : '') + '</span><em>' + esc(L('Show')) + '</em></button>';
+  return wayRow('otherWay', LF(short ? 'Shorter way: %@' : 'Gentler way: %@', distance(r.meters)), text);
 }
 const far = m => distance(Math.max(m, 3.1));            // never "0 ft"
 const withinText = r => L(r.blank >= 3 ? 'Every stretch whose slope is known stays within your limits.' : 'Every stretch stays within your limits.');
@@ -346,6 +362,28 @@ const PROBLEM = {
   startOutside: 'The start is outside the map area. This map covers 34 cities in Orange County, California.', endOutside: 'The destination is outside the map area. This map covers 34 cities in Orange County, California.', outside: 'That place is outside the 34 cities on this map.',
   far: 'These places are too far apart for one route. Try a trip of about 10 miles or less.', startNoPath: 'There is no mapped path within 400 m of the start.', endNoPath: 'There is no mapped path within 400 m of the destination.', same: 'The start and destination are the same spot.', none: 'No path connects these places on this map.', street: 'Every way there uses a street without a known sidewalk. Turn that switch off to see a route.'
 };
+/** A trip as a link: start, destination and limits stand behind the #, which browsers never send to a server. */
+const named = p => p.name && p.name !== L('My location');
+function tripLink(R) {
+  const q = [['from', R.from], ['to', R.to]].flatMap(([k, p]) => [k + '=' + p.lat.toFixed(5) + ',' + p.lon.toFixed(5), ...(named(p) ? [k + '-name=' + encodeURIComponent(p.name).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())] : [])]);
+  return FULL + '#' + [...q, 'limits=' + S.up + ',' + S.down, ...(S.avoid ? ['avoid=1'] : []), ...(R.extra ? ['more=' + R.extra] : [])].join('&');
+}
+const sentTrip = () => /[#&]to=-?\d/.test(location.hash);
+const forgetSent = () => { if (sentTrip()) history.replaceState(history.state, '', location.pathname + location.search); };
+/** Opens the trip of a link, with the limits it was planned with. */
+function openSent() {
+  const q = new URLSearchParams(location.hash.slice(1)), nums = k => { const v = (q.get(k) || '').split(',').map(Number); return v.length === 2 && v.every(n => Number.isFinite(n)) ? v : null; };
+  const end = (k, none) => { const v = nums(k); return v && v[0] > 32 && v[0] < 35 && v[1] > -120 && v[1] < -116 && { name: (q.get(k + '-name') || '').trim().slice(0, 90) || L(none), lat: v[0], lon: v[1] }; }, from = end('from', 'Start'), to = end('to', 'Destination'), limits = nums('limits'), more = +q.get('more');
+  if (!to) return;
+  const back = location.hash; forgetSent();                              // the page below stays the plain map: the back button closes the route
+  if (limits && limits.every(n => n >= 4 && n <= 15)) {
+    [S.up, S.down] = limits; S.chair = (CHAIRS.find(([k]) => LIMITS[k] && LIMITS[k][0] === S.up && LIMITS[k][1] === S.down) || ['custom'])[0]; limitsChanged();
+  }
+  S.avoid = q.get('avoid') === '1'; if (S.nav) nav.stop(); S.reach = null; M.showReach(null); M.showPerson(null);
+  if (from && more >= 1 && more <= 4) { S.where = S.card = null; S.route = newRoute({ from, to, extra: more }); find({ same: true }); } else plan(from || null, to);
+  if (!EMBED) history.replaceState(history.state, '', back);
+  toast(L('A route someone sent you.') + ' ' + LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down)));
+}
 let asked = 0;
 /** From the start and the destination to the mapped path nearest to them, when that is more than 25 m away: [{name, line, meters}, ...]. */
 function offMap(r, from, to) {
@@ -355,7 +393,7 @@ function offMap(r, from, to) {
 async function find(o) {
   const R = S.route; if (!R) return;
   const n = ++asked;
-  R.other = null; if (!(o && o.same)) R.extra = 0;                       // a new trip starts within the limits again
+  R.other = R.near = null; if (S.card === null) M.showMark(null); if (!(o && o.same)) R.extra = 0;                       // a new trip starts within the limits again
   M.showEnds(R.from, R.to);
   stopPlay(); R.scrub = null; R.only = false; M.showDot(null);
   if (!R.from || !R.to) {
@@ -375,8 +413,12 @@ async function find(o) {
   M.showRoute(r, S.up, S.down);
   draw();
   if (S.nav && r) nav.replace(r); else if (r) M.fitRoute(); else if (R.from && R.to) M.fit([Math.min(R.from.lon, R.to.lon), Math.min(R.from.lat, R.to.lat), Math.max(R.from.lon, R.to.lon), Math.max(R.from.lat, R.to.lat)], { more: 60, maxZoom: 15 });
-  if (!r || R.extra || S.nav) return;
-  try { const x = await finder.ask('shorter', { ...trip, meters: r.meters }); if (still() && x.route && R.r === r && !S.nav) { R.other = { r: dressed(x.route), extra: x.extra }; if (!R.playing) draw(); } } catch (e) { /* the route itself is there */ }
+  if (!r || S.nav) return;
+  const mine = () => still() && !S.nav, more = () => { if (!R.playing) draw(); };
+  if (!R.near) finder.ask('nearby', { lat: trip.to.lat, lon: trip.to.lon, limit: Math.min(S.up, S.down) / 100, avoidStreets: S.avoid }).then(list => { if (mine()) { R.near = list; more(); } }, () => {});
+  if (R.extra) return;
+  if (r.kind === 'within' && backOver(r)) try { const b = (await finder.ask('back', trip)).route; if (mine() && b) { r.back = { meters: b.meters, fine: b.kind === 'within' }; more(); } } catch (e) { /* the route itself is there */ }
+  if (mine()) try { const x = await finder.ask('shorter', { ...trip, meters: r.meters }); if (mine() && R.r === r && x.route) { R.other = { r: dressed(x.route), extra: x.extra }; more(); } } catch (e) { /* the route itself is there */ }
 }
 /** With a destination and no start yet, start from the person's spot when it is on the map. Otherwise the route panel asks for a start. */
 async function startFromHere() {
@@ -389,7 +431,7 @@ async function startFromHere() {
   R.locating = false;
   if (p) { R.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find(); } else { await find(); R.status = why; draw(); }
 }
-function plan(from, to) { S.where = null; S.card = null; M.showMark(null); S.route = newRoute({ from, to }); if (S.reach) M.showReach(null); if (from && to) find(); else startFromHere(); }
+function plan(from, to) { if (S.route) forgetSent(); S.where = null; S.card = null; M.showMark(null); S.route = newRoute({ from, to }); if (S.reach) M.showReach(null); if (from && to) find(); else startFromHere(); }
 
 /* the words of the steps, from the structured ones the engine sends */
 const TURN = { 0: ['Continue', 'up'], 1: ['Bear right', 'bearR'], '-1': ['Bear left', 'bearL'], 2: ['Turn right', 'turnR'], '-2': ['Turn left', 'turnL'], 3: ['Turn around', 'around'] };
@@ -596,7 +638,7 @@ async function tapped(e) {
 /** A spot chosen on the map, named after the nearest mapped address when one is close. */
 async function spot(p) { const a = await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => ''); return { name: a ? LF('Near %@', a) : L('Point on the map'), lat: p.lat, lon: p.lon }; }
 function setEnd(k, p) {
-  if (!S.route) S.route = newRoute();
+  forgetSent(); if (!S.route) S.route = newRoute();
   const R = S.route; R.pick = null; S.where = null; S.card = null; M.showMark(null); if (S.reach) { S.reach = null; M.showReach(null); M.showPerson(null); }
   R[k] = p;
   if (k === 'to' && !R.from) startFromHere(); else find();
@@ -617,7 +659,7 @@ function hold(e) {
 const nav = {
   start() {
     const R = S.route, r = R.r; stopPlay(); R.only = false; R.scrub = null; M.showDot(null); S.card = null; M.showMark(null);
-    S.nav = { to: R.to.name, voice: keep.get('iam-voice') !== '0', north: keep.get('iam-north') === '1', follow: true, arrived: false };
+    S.nav = { to: R.to.name, home: R.from, voice: keep.get('iam-voice') !== '0', north: keep.get('iam-north') === '1', follow: true, arrived: false };
     this.load(r); draw();
     this.say(r.words[0] ? LF('Starting the route. %@', r.words[0].text) : L('Starting the route.'));
     this.look(true);
@@ -702,8 +744,48 @@ VIEWS.nav = p => {
   p.innerHTML = '<div class="nav"><div class="row" style="align-items:flex-start;gap:12px"><span class="turn"' + (N.lost ? ' style="color:var(--caution)"' : '') + '>' + (N.lost ? icon('warn') : N.icon === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="34" height="33" ') : icon(N.icon)) + '</span><div class="grow" role="status">' + (N.lost ? '<p class="say">' + esc(L('You are off the route')) + '</p>' : (N.dist ? '<p class="dist">' + esc(N.dist) + '</p>' : '') + '<p class="say">' + esc(N.text) + '</p>') + '</div>' +
     '<button data-do="voice" aria-label="' + esc(L(N.voice ? 'Turn voice off' : 'Turn voice on')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon(N.voice ? 'speak' : 'mute') + '</button></div>' + (N.warn && !N.lost ? '<p class="alert">' + icon('warn') + '<span>' + esc(N.warn) + '</span></p>' : '') +
     (N.trouble ? '<p class="small warn">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</p>' : N.waiting && !N.arrived ? '<p class="small quiet">' + esc(L('Waiting for your location...')) + '</p>' : '') +
-    '<div class="row"><span class="left">' + (N.arrived ? '' : esc(N.left)) + '</span>' + (N.lost ? '<button class="btn main m" data-do="reroute">' + esc(L('New route from here')) + '</button>' : '') + '<button class="btn m" data-do="north" aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '">' + icon(N.north ? 'north' : 'compass') + '</button><button class="btn m" data-do="follow" aria-label="' + esc(L('Follow my location')) + '">' + solid('here') + '</button><button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div></div>';
+    '<div class="row"><span class="left">' + (N.arrived ? '' : esc(N.left)) + '</span>' + (N.lost ? '<button class="btn main m" data-do="reroute">' + esc(L('New route from here')) + '</button>' : N.arrived ? '<button class="btn m" data-do="goBack">' + esc(L('Way back')) + '</button>' : '') + '<button class="btn m" data-do="north" aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '">' + icon(N.north ? 'north' : 'compass') + '</button><button class="btn m" data-do="follow" aria-label="' + esc(L('Follow my location')) + '">' + solid('here') + '</button><button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div></div>';
 };
+
+/* ---------- on the home screen like an app, and without a connection ---------- */
+const OFFLINE = !EMBED && !!V && 'serviceWorker' in navigator && 'caches' in window, HERE = location.href.replace(/[?#].*/, '').replace(/[^/]*$/, ''), WHOLE_MB = 75;
+const TOGETHER = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installer = null;                           // Chrome and Edge can put the map on the home screen
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (view() === 'home') draw(); });
+addEventListener('appinstalled', () => { installer = null; if (view() === 'home') draw(); });
+/** Once the map shows: from now on the service worker keeps every part of the map that is opened, and what the page cannot start without. */
+async function keepOffline() {
+  if (!OFFLINE) return;
+  await navigator.serviceWorker.register('sw.js');
+  const r = await navigator.serviceWorker.ready, data = ['areas.json', 'ov1.bin', 'outlines.json', 'names.ocp', 't/have.json', 's/have.json'].map(f => 'd/' + f);
+  r.active.postMessage({ up: V, keep: keep.get('iam-whole') || '', files: ['icon.png', 'app.css', 'maplibre-gl.js', 'ramp.js', 'chair.js', 'map.js', 'app.js', 'engine.js', ...(LANG === 'en' ? [] : ['words/' + LANG + '.json']), ...data].map(f => f + '?v=' + V) });
+  const saved = keep.get('iam-whole'), net = navigator.connection || {};
+  if (saved && saved !== V && !net.saveData && net.type !== 'cellular') saveWhole();          // a newer map: only what has changed is loaded
+}
+const whole = { busy: false, done: 0, trouble: '' };
+const wholeSays = () => whole.busy ? '<p role="status">' + esc(LF('Saving the map: %ld%%', whole.done)) + '</p>' : keep.get('iam-whole') === V ? '<p><b>' + esc(L('The whole map is saved on this device.')) + '</b></p>'
+  : (whole.trouble ? '<p class="warn">' + esc(L(whole.trouble)) + '</p>' : '') + '<button class="btn m main" data-do="saveWhole">' + esc(LF('Save the whole map (about %ld MB)', WHOLE_MB)) + '</button>';
+const wholeShow = () => { const e = $('whole'); if (e) e.innerHTML = wholeSays(); };
+/** All 34 cities on this device. Parts that have not changed since an older map was saved are taken from that one. */
+async function saveWhole() {
+  if (whole.busy) return;
+  Object.assign(whole, { busy: true, done: 0, trouble: '' }); wholeShow();
+  try {
+    const q = '?v=' + V, now = await caches.open('map-' + V), listed = await fetch('d/files.json' + q), copy = listed.clone(), list = Object.entries(await listed.json()), old = [];
+    for (const k of await caches.keys()) if (k.startsWith('map-') && k !== 'map-' + V) { const c = await caches.open(k), o = '?v=' + k.slice(4), f = await c.match(HERE + 'd/files.json' + o); if (f) old.push([c, o, await f.json()]); }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const have = new Set((await now.keys()).map(r => r.url)), total = list.reduce((t, [, [size]]) => t + size, 0); let got = 0, next = 0;
+    const load = async (f, hash) => {
+      const to = HERE + 'd/' + f + q; if (have.has(to)) return;
+      for (const [c, o, was] of old) if (was[f] && was[f][1] === hash) { const same = await c.match(HERE + 'd/' + f + o); if (same) { await now.put(to, same); return; } }
+      for (let i = 0; ; i++) try { const a = await fetch('d/' + f + q); if (a.status !== 200) throw new Error(f + ' ' + a.status); await now.put(to, a); return; } catch (e) { if (i === 3) throw e; await new Promise(ok => setTimeout(ok, 700 * (i + 1))); }
+    };
+    await Promise.all(Array.from({ length: 8 }, async () => { while (next < list.length) { const [f, [size, hash]] = list[next++]; await load(f, hash); got += size; const d = Math.floor(100 * got / total); if (d !== whole.done) { whole.done = d; wholeShow(); } } }));
+    await now.put(HERE + 'd/files.json' + q, copy);
+    keep.set('iam-whole', V); for (const [, o] of old) await caches.delete('map-' + o.slice(3));
+  } catch (e) { console.warn(e); whole.trouble = e && e.name === 'QuotaExceededError' ? 'There is not enough room on this device.' : 'The connection was lost. Press again to go on where it stopped.'; }
+  whole.busy = false; wholeShow();
+}
 
 /* ---------- sheets ---------- */
 function sheet(title, body, o) {
@@ -743,15 +825,17 @@ function about() {
   const p = t => '<p>' + esc(L(t)) + '</p>', part = (h, ...ps) => '<section><h3>' + esc(L(h)) + '</h3>' + ps.join('') + '</section>', fold = (h, ...ps) => '<details><summary>' + esc(L(h)) + '</summary><div class="in">' + ps.join('') + '</div></details>';
   sheet(L('About'), '<div class="body about"><section><p class="lead">' + esc(L('Made to help wheelchair users get around independently.')) + '</p>' + p('See how steep each sidewalk, path and crossing is before you go, and find routes that stay within your own limits, in 34 Orange County cities.') + '</section>' +
     '<section class="langs"><h3>' + icon('globe') + 'Language</h3><div>' + LANGS.map(([id, n]) => '<button data-do="lang" data-v="' + id + '" lang="' + id + '" aria-pressed="' + (LANG === id) + '">' + n + '</button>').join('') + '</div></section>' +
-    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('Thin lines are streets where no sidewalk was seen. Routes avoid them when there is a reasonable way around.'), p('Gray lines are new streets, built after the lidar surveys, so their slope is not known yet.'), p('Thin brown dashes are unpaved paths, trails and golf cart paths. Routes keep off them unless there is no other way.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.')) +
+    part('Using the map', p('Zoom in and tap a sidewalk for its slope. The arrow there points uphill. Press and hold a spot to route from it or report a problem.'), p('The colors run from green, which is level, to red, which is your own uphill limit: 8.3% for a manual chair, 12.5% for a power chair, or the one you set under Custom. Anything steeper is dashed in dark red. Going down, routes allow a manual chair up to 10%.'), p('Thin lines are streets where no sidewalk was seen. Routes avoid them when there is a reasonable way around.'), p('Gray lines are new streets, built after the lidar surveys, so their slope is not known yet.'), p('Thin brown dashes are unpaved paths, trails and golf cart paths. Routes keep off them unless there is no other way.'), p('On a route, small labels mark the steep stretches: ↑ going up, ↓ going down.'), p('A route also tells you when the same way back is over your limit, and shows a restroom, accessible parking and buses near the destination.')) +
     part('Before you go', p('Slopes are estimates, not yet checked on the ground. The map can\'t see curb ramps, cross slope, broken pavement, construction or obstacles.'), p('Most of the sidewalks were found in lidar surveys and air photos, and nobody has confirmed them yet. A few may be missing or run in a slightly different place.')) +
     part('Report a problem', p('Found a wrong slope, a missing curb ramp or a blocked sidewalk? Tap that line on the map and choose Report a problem here, or press and hold the spot. The email fills in where it is.'), '<p><a href="mailto:' + MAIL + '?subject=OC%20Access%20Map%20feedback"' + (EMBED ? ' target="_blank" rel="noopener"' : '') + '>' + esc(L('Email us')) + '</a></p>') +
     '<section>' + fold('How slopes are measured', p('Each short piece of sidewalk gets its slope from the ground points of USGS lidar surveys, mostly flown in 2018 and 2023, fitted along the line. About 95% of pieces use lidar points; the rest use USGS 1 m elevation models. About 30 miles of streets were built after the surveys, so their slope is not known yet.'), p('Under the ADA, a slope under 2% is level and 8.3% (1:12) is the steepest a ramp may be.'), p('How far to trust them: the whole map was compared with a separate survey flown in 2011. Where the ground has stayed the same, 95% of the slopes agree within 1 percentage point, and 97% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.'), p('On most bridges the slope comes from lidar points on the bridge itself. Where there are not enough of them, and where a path passes under a bridge, it comes from the ground on both sides instead.')) +
       fold('Where the sidewalks come from', p('OpenStreetMap has about 1,700 miles of sidewalks drawn here. For most other streets the map adds them itself: about 750 miles where OpenStreetMap only records that a street has one, and about 7,400 miles found in USGS lidar surveys of 2011 and 2018 and in public air photos of 2020, 2022 and 2024. The surveys show the shape and brightness of the edges of a street, the photos what lies beside it. These are called likely, because nobody has confirmed them yet.'), p('How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.'), p('Where no sidewalk was seen, the map follows the street and says so. Crossings are added from corner to corner where sidewalks meet a street. Streets may have changed since the surveys and photos.')) +
       fold('Crossings and curb ramps', p('Zoom in to see a ring at each mapped crossing: green where OpenStreetMap records a curb ramp or a level curb, dashed green where a ramp is likely, red where a raised curb is recorded, gray where nothing is known. About one crossing in forty has its curb recorded so far.'), p('A ramp is called likely where nearly all crossings of the same kind have one: with walk signals, with a marked crosswalk, with yellow warning pads, recorded or seen in air photos, or in an area built after 1985. In a check against the corner lists of three cities, both corners had a ramp at 1,639 of 1,682 such crossings.')) +
       fold('Guidance', p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.')) +
+      (TOGETHER || APPLE || wide() && !installer ? '' : fold('Put the map on your home screen', p('It opens like an app, full screen.'), installer ? '<button class="btn m main" data-do="install">' + esc(L('Install')) + '</button>' : p('In Chrome, open the menu with the three dots and choose Add to Home screen.'))) +
+      (OFFLINE ? fold('Use it without a connection', p('The parts of the map you have looked at open without a connection too. To have all 34 cities on this device, save the whole map once.'), '<div id="whole">' + wholeSays() + '</div>') : '') +
       fold('Data', p('Sidewalks, paths and crossings © OpenStreetMap contributors, available under the Open Database License.'), '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>', p('Ground heights from the USGS 3D Elevation Program (public domain).'), p('Air photos from the USDA National Agriculture Imagery Program (public domain).'), p('Bus lines at the stops from the Orange County Transportation Authority, November 2026.')) +
-      fold('Privacy', p('This page collects no personal data. Your location and saved places stay in this browser.'), '<p><a href="privacy.html" target="_blank" rel="noopener">' + esc(L('Privacy policy')) + '</a></p>') + '</section>' +
+      fold('Privacy', p('This page collects no personal data. Your location and saved places stay in this browser.') + p('When you share a route, the link itself holds the start, the destination and the slope limits. It goes only to the people you send it to.'), '<p><a href="privacy.html" target="_blank" rel="noopener">' + esc(L('Privacy policy')) + '</a></p>') + '</section>' +
     '<section><p style="margin-bottom:10px"><a href="' + STORE + '" target="_blank" rel="noopener">' + esc(L('Get the iPhone app')) + '</a></p><p style="color:var(--ink)">' + esc(L('Developed by Aidan Lee')) + '</p>' + p('Independent Access Project, SCI Forward') + p('Inspired by AccessMap from the Taskar Center for Accessible Technology, University of Washington.') + '<p>© 2026 Aidan Lee</p></section></div>');
 }
 let toastT = 0;
@@ -759,7 +843,9 @@ function toast(t) { const b = $('toast'); b.textContent = t; b.hidden = false; c
 
 /* ---------- what the buttons do ---------- */
 const DO = {
-  about, zoom: v => M.zoomBy(+v),
+  about, zoom: v => M.zoomBy(+v), saveWhole,
+  async install() { const e = installer; if (!e) return; installer = null; if ($('sheet').open) $('sheet').close(); e.prompt(); await Promise.resolve(e.userChoice).catch(() => {}); if (view() === 'home') draw(); },
+  noInstall() { keep.set('iam-noinstall', '1'); draw(); },
   areas() { sheet(L('Areas'), box('a-q', 'City') + '<div class="list" id="a-list"></div>', { focus: 'a-q' }); areaList(''); },
   area(v) { const a = AREAS[+v], b = a.box; $('sheet').close(); M.fit([b[1], b[0], b[3], b[2]], { more: 10 }); if (!EMBED) history.replaceState(history.state, '', '#' + a.slug); },
   async myspot() { try { const p = await here(); M.go(p.lon, p.lat, { zoom: 15.4, duration: 900 }); } catch (e) { toast(String(e)); } },
@@ -790,10 +876,10 @@ const DO = {
   example() { S.where = null; S.route = newRoute({ from: { name: 'Woodbury Community Park', lat: 33.69749, lon: -117.75165 }, to: { name: 'Crean Lutheran High School', lat: 33.70393, lon: -117.73054 } }); find(); },
   goSaved(v) { S.card = null; plan(null, place(S.saved[+v])); },
   addPlace(v) { if (v === 'any') choose('any', 'Add a place', async p => savePlace(p, p.name === L('My location') ? await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => '') || L('Saved place') : p.name)); else choose(v, v === 'house' ? 'Home' : 'Work', p => { DO.setKept(v, p); draw(); }); },
-  closeRoute() { asked++; stopPlay(); S.route = null; M.showRoute(null); M.showEnds(); M.showDot(null); if (S.reach && S.reach.area) { M.showReach(S.reach.area); M.showPerson(S.reach.start, S.chair === 'power'); } draw(); if (S.reach && M.reachBox) M.fit(M.reachBox, { more: 18 }); },
+  closeRoute() { asked++; forgetSent(); stopPlay(); S.route = null; M.showRoute(null); M.showMark(null); M.showEnds(); M.showDot(null); if (S.reach && S.reach.area) { M.showReach(S.reach.area); M.showPerson(S.reach.start, S.chair === 'power'); } draw(); if (S.reach && M.reachBox) M.fit(M.reachBox, { more: 18 }); },
   editRoute() { S.route.editing = true; draw(); }, fold() { S.route.editing = false; draw(); M.fitRoute(); },
-  pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { S.route[k] = p; find(); }, { onMap: true }); },
-  swap() { const R = S.route; [R.from, R.to] = [R.to, R.from]; find(); },
+  pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { forgetSent(); S.route[k] = p; find(); }, { onMap: true }); },
+  swap() { const R = S.route; forgetSent(); [R.from, R.to] = [R.to, R.from]; find(); },
   cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } if (R.r) draw(); else find(); },
   pickOnMap(k) { S.route.pick = k; draw(); },                    // the old one stays until the map is clicked
   saveTo() { const t = S.route.to; savePlace(t, t.name); },
@@ -804,6 +890,18 @@ const DO = {
   startNav() { nav.start(); }, endNav() { nav.stop(); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
   voice() { S.nav.voice = !S.nav.voice; keep.set('iam-voice', S.nav.voice ? '1' : '0'); if (!S.nav.voice && window.speechSynthesis) speechSynthesis.cancel(); draw(); },
   north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; nav.look(true); },
+  nearHit(i) { const p = S.route.near[+i]; stopPlay(true); M.showMark(p, nearSays(p)); M.go(p.lon, p.lat, { zoom: Math.max(16.6, M.map.getZoom()) }); },
+  async share() {
+    const R = S.route, url = tripLink(R), text = LF('Wheelchair route, %@, about %ld min', distance(R.r.meters), minutes(R.r.meters)) + (named(R.from) && named(R.to) ? ': ' + LF('%@ to %@', R.from.name, R.to.name) : '');
+    if (navigator.share && !EMBED) try { await navigator.share({ title: 'OC Access Map', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text + '\n' + url); toast(L('Link copied. Paste it into a message.')); } catch (e) { sheet(L('Share this route'), '<div class="body stack"><p class="quiet" style="font-size:15px">' + esc(L('Copy this link into a message.')) + '</p><textarea class="copy" readonly rows="5">' + esc(url) + '</textarea></div>'); document.querySelector('.copy').select(); }
+  },
+  /** After arriving: from here to where the trip started. */
+  goBack() {
+    const { at, home } = S.nav, to = S.route.to;
+    nav.stop(); M.map.easeTo({ bearing: 0, duration: 0 });
+    plan(at ? { name: L('My location'), lat: at.lat, lon: at.lon } : to, home.name === L('My location') ? { ...home, name: L('Where you started') } : home);
+  },
   /** Between the gentler way and the shorter one. */
   otherWay() {
     const R = S.route, o = R && R.other; if (!o) return;
@@ -855,9 +953,10 @@ function words() { $('credit').innerHTML = '© <a href="https://www.openstreetma
   function jump(back) {
     let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch (e) { /* as it is */ }
     const a = AREAS.find(q => q.slug === h);
-    if (a) M.fit([a.box[1], a.box[0], a.box[3], a.box[2]], { more: 10, now: true }); else if (back && !h && back.length === 3 && back[2] > 9.6) M.go(back[0], back[1], { zoom: back[2], duration: 0 });
+    if (sentTrip()) openSent(); else if (a) M.fit([a.box[1], a.box[0], a.box[3], a.box[2]], { more: 10, now: true }); else if (back && !h && back.length === 3 && back[2] > 9.6) M.go(back[0], back[1], { zoom: back[2], duration: 0 });
   }
   addEventListener('hashchange', () => jump(null));
+  M.map.once('idle', () => setTimeout(() => keepOffline().catch(e => console.warn(e)), 1500));
   if (EMBED) {                                  // inside a page the wheel scrolls the page until the map is clicked
     const w = $('wheel'); let t = 0; M.map.scrollZoom.disable();
     $('map').addEventListener('wheel', () => { if (M.map.scrollZoom.isEnabled()) return; w.textContent = L('Click the map to zoom with the wheel'); w.hidden = false; clearTimeout(t); t = setTimeout(() => { w.hidden = true; }, 1200); }, { passive: true });

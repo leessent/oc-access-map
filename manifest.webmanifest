@@ -1,0 +1,19 @@
+{
+  "name": "OC Access Map",
+  "short_name": "OC Access Map",
+  "description": "Sidewalk slopes and wheelchair routes in 34 Orange County cities.",
+  "id": "/oc-access-map/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f0",
+  "theme_color": "#f6f5f0",
+  "lang": "en",
+  "categories": ["navigation", "travel", "health"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "related_applications": [{ "platform": "itunes", "url": "https://apps.apple.com/app/id6844239034" }]
+}
