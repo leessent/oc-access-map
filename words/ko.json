@@ -153,6 +153,7 @@
 "Head %@":"%@쪽으로 출발",
 "Health":"의료",
 "Height along the route, between %ld and %ld feet":"경로의 고도, %ld피트에서 %ld피트 사이",
+"Height":"높이",
 "Home":"집",
 "How far to trust them: the whole map was compared with a separate survey flown in 2011. Where the ground has stayed the same, 95% of the slopes agree within 1 percentage point, and 97% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.":"얼마나 믿을 수 있나: 지도 전체를 2011년에 따로 한 항공 측량과 비교했습니다. 땅이 그대로인 곳에서는 경사의 95%가 1%포인트 안에서 같았고, 8.3%보다 가파르다고 표시한 구간의 97%가 그 측량에서도 7%를 넘었습니다. 아직 현장 측정값과는 비교하지 않았습니다.",
 "How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.":"얼마나 믿을 수 있나: OpenStreetMap에 도로의 어느 쪽에 인도가 있는지 기록된 곳과 비교하면, 지도가 더한 인도 100마일 중 99마일이 맞았고 실제로 있는 인도 100마일 중 93마일을 찾아냈습니다. 인도 10곳 중 9곳꼴로 실제로 그려진 위치에서 6피트(1.8m) 안에 있었습니다. 무작위로 고른 48곳을 항공 사진으로 보니 42곳은 인도 위, 1곳은 아니었고 5곳은 알아보기 어려웠습니다.",

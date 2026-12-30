@@ -153,6 +153,7 @@
 "Head %@":"Đi về hướng %@",
 "Health":"Y tế",
 "Height along the route, between %ld and %ld feet":"Độ cao dọc lộ trình, từ %ld đến %ld bộ",
+"Height":"Độ cao",
 "Home":"Nhà",
 "How far to trust them: the whole map was compared with a separate survey flown in 2011. Where the ground has stayed the same, 95% of the slopes agree within 1 percentage point, and 97% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.":"Độ tin cậy: toàn bộ bản đồ đã được so sánh với một đợt khảo sát riêng năm 2011. Ở nơi mặt đất không thay đổi, 95% độ dốc khớp nhau trong khoảng 1 điểm phần trăm, và 97% các đoạn dốc hơn 8.3% cũng dốc hơn 7% trong đợt khảo sát đó. Kết quả chưa được so sánh với số đo thực địa.",
 "How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.":"Mức độ tin cậy: ở nơi OpenStreetMap ghi rõ phía nào của đường có vỉa hè, 99 trên 100 dặm mà bản đồ thêm vào là đúng, và bản đồ tìm được 93 trên 100 dặm có thật. Khoảng 9 trên 10 vỉa hè nằm trong vòng 6 feet so với vị trí đã vẽ. Trong 48 điểm ngẫu nhiên xem trên ảnh chụp từ trên không, 42 điểm nằm trên vỉa hè, 1 điểm không và 5 điểm khó xác định.",

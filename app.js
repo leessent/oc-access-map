@@ -115,11 +115,10 @@ function draw() {
   if (held) { const [d, x] = held.split('|'), b = [...p.querySelectorAll('[data-do]')].find(q => q.dataset.do === d && (q.dataset.v || '') === x); if (b) b.focus({ preventScroll: true }); }
   $('top').innerHTML = v === 'reach'
     ? '<button class="pill back" data-do="closeReach">' + icon('prev') + esc(L('Where I can go')) + '</button>'
-    : '<div class="pill brand"><img class="mark" src="icon.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><div style="min-width:0"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></div></div><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
+    : '<div class="pill brand">' + mark() + '<div style="min-width:0"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></div></div><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
   const more = v === 'home', me = v !== 'reach' && v !== 'nav';
-  $('tools').innerHTML = (more ? '<button class="round" data-do="areas" aria-label="' + esc(L('Areas')) + '">' + icon('map') + '</button>' : '') +
-    '<div class="zoom"><button data-do="zoom" data-v="1" aria-label="' + esc(L('Zoom in')) + '">' + icon('plus') + '</button><button data-do="zoom" data-v="-1" aria-label="' + esc(L('Zoom out')) + '">' + icon('minus') + '</button></div>' +
-    (more ? '<button class="round" data-do="myspot" aria-label="' + esc(L('My location')) + '">' + icon('here') + '</button>' : '');
+  $('tools').innerHTML = (more ? '<div class="zoom"><button data-do="areas" aria-label="' + esc(L('Areas')) + '">' + icon('map') + '</button><button data-do="myspot" aria-label="' + esc(L('My location')) + '">' + icon('here') + '</button></div>' : '') +
+    '<div class="zoom z"><button data-do="zoom" data-v="1" aria-label="' + esc(L('Zoom in')) + '">' + icon('plus') + '</button><button data-do="zoom" data-v="-1" aria-label="' + esc(L('Zoom out')) + '">' + icon('minus') + '</button></div>';
   $('ranges').hidden = !(v === 'reach' && !S.reach.pick);
   if (v === 'reach') $('ranges').innerHTML = [.5, 1, 2].map(m => '<button data-do="miles" data-v="' + m + '" aria-pressed="' + (S.reach.miles === m) + '">' + esc(LF('%@ mi', m === .5 ? '½' : m)) + '</button>').join('');
   measure();
@@ -130,7 +129,7 @@ function measure() {
   const p = $('panel'), r = p.getBoundingClientRect(), big = wide();
   document.documentElement.style.setProperty('--ph', big ? '0px' : Math.max(0, innerHeight - r.top) + 'px');
   if (!M) return;
-  M.setPad(big ? { top: 16, right: 70, bottom: 30, left: r.right + 6 } : { top: 66, right: 0, bottom: Math.min(innerHeight * .7, Math.max(0, innerHeight - r.top) + (shown === 'home' ? 42 : 0)), left: 0 });
+  M.setPad(big ? { top: 16, right: 70, bottom: 30, left: r.right + 6 } : { top: 66, right: 0, bottom: Math.min(innerHeight * .7, Math.max(0, innerHeight - r.top) + 0), left: 0 });
 }
 /** The back button of a phone or browser closes what is open instead of leaving the map. */
 let pushed = false, skip = false;
@@ -159,37 +158,18 @@ VIEWS.home = p => {
   const h = savedAs('house'), w = savedAs('work'), others = S.saved.filter(q => q !== h && q !== w);
   const b = (q, name, ic, what) => '<button data-do="' + (q ? 'goSaved' : 'addPlace') + '" data-v="' + (q ? S.saved.indexOf(q) : what) + '"' + (q ? ' aria-label="' + esc(LF('Route to %@', q.name)) + '"' : '') + '>' + icon(ic) + '<span>' + esc(q ? q.name : name) + '</span></button>';
   p.className = 'home';
-  p.innerHTML = '<svg class="hill" id="hill" aria-hidden="true"></svg>' + tabs() +
-    '<button class="whereto" data-do="where" aria-label="' + esc(L('Where to? Search for a destination')) + '">' + icon('search') + '<span>' + esc(L('Where to?')) + '</span><span class="go">' + icon('right') + '</span></button>' +
-    '<div class="short' + (others.length ? '' : ' even') + '">' + [b(h, L('Home'), 'house', 'house'), b(w, L('Work'), 'work', 'work'), ...others.map(q => b(q, q.name, PATHS[q.icon] ? q.icon : 'star')), b(null, L('Add'), 'plus', 'any')].join('<i></i>') + '</div>' +
+  p.innerHTML = '<button class="whereto" data-do="where" aria-label="' + esc(L('Where to? Search for a destination')) + '">' + icon('search') + '<span>' + esc(L('Where to?')) + '</span></button>' +
+    '<div class="short' + (others.length ? '' : ' even') + '">' + [b(h, L('Home'), 'house', 'house'), b(w, L('Work'), 'work', 'work'), ...others.map(q => b(q, q.name, PATHS[q.icon] ? q.icon : 'star')), b(null, L('Add'), 'plus', 'any')].join('') + '</div>' +
     '<button class="reach first" data-do="reach">' + icon('reach') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button>' +
-    (installer && !wide() && innerHeight >= 700 && keep.get('iam-noinstall') !== '1' ? '<div class="install"><img src="icon-192.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><b>' + esc(L('Put the map on your home screen')) + '</b><button class="btn s main" data-do="install">' + esc(L('Install')) + '</button><button class="x" data-do="noInstall" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div>' : '') +
-    '<p class="sr">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p>';
-  hill();
+    '<div class="mine">' + tabs() + scale() + '</div>' +
+    (installer && !wide() && innerHeight >= 700 && keep.get('iam-noinstall') !== '1' ? '<div class="install"><img src="icon-192.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><b>' + esc(L('Put the map on your home screen')) + '</b><button class="btn s main" data-do="install">' + esc(L('Install')) + '</button><button class="x" data-do="noInstall" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div>' : '');
 };
-/** The hill: level on the left, then steeper and steeper, reaching the person's limit near the right edge, in the map's colors. */
-function hill() {
-  const svg = $('hill'); if (!svg) return;
-  const w = $('panel').clientWidth, h = $('panel').clientHeight, big = wide(), A = 80, flat = 24, top = Math.max(flat + 1, w - 84), steep = .183 * Math.min(1, 420 / w), seat = w * .385;
-  const rise = x => { const d = Math.max(0, x - flat); return d * d / 2 / (top - flat) * steep; }, y = x => A - rise(x);
-  const line = (a, b) => Array.from({ length: 41 }, (_, i) => { const x = a + (b - a) * i / 40; return x.toFixed(1) + ' ' + y(x).toFixed(1); }).join('L');
-  const ramp = new RAMP.Ramp(S.up / 100), stops = Array.from({ length: 21 }, (_, i) => '<stop offset="' + ((flat + (top - flat) * i / 20) / w).toFixed(4) + '" stop-color="' + ramp.color(i / 20 * S.up / 100) + '"/>').join('');
-  const R = 28, base = A + h, ground = big ? 'M0 ' + y(0) + 'L' + line(0, w) + 'L' + w + ' ' + (base - R) + 'Q' + w + ' ' + base + ' ' + (w - R) + ' ' + base + 'L' + R + ' ' + base + 'Q0 ' + base + ' 0 ' + (base - R) + 'Z' : 'M' + line(0, w) + 'L' + w + ' ' + (base + 40) + 'L0 ' + (base + 40) + 'Z';
-  const label = LF('max %@', '↑' + limit(S.up) + ' ↓' + limit(S.down));
-  svg.setAttribute('viewBox', '0 0 ' + w + ' ' + base);
-  svg.innerHTML = '<defs><linearGradient id="hg" gradientUnits="userSpaceOnUse" x1="0" x2="' + w + '">' + stops + '</linearGradient><linearGradient id="hf" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient>' +
-    (big ? '<filter id="hs" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#14263a" flood-opacity=".2"/></filter><clipPath id="hc"><path d="' + ground.replace('M0 ' + y(0), 'M0 0L0 ' + y(0)) + '"/><rect width="' + w + '" height="' + (A + 3) + '"/></clipPath>' : '') + '</defs>' +
-    (big ? '' : '<rect width="' + w + '" height="' + A + '" fill="url(#hf)"/>') + '<path class="ground" d="' + ground + '" fill="#fff"' + (big ? ' filter="url(#hs)"' : '') + '/>' +
-    '<g fill="none"' + (big ? ' clip-path="url(#hc)"' : '') + '><path d="M' + line(0, w) + '" stroke="#fff" stroke-width="11"/><path d="M' + line(top + 7, w + 2) + '" stroke="' + RAMP.OVER + '" stroke-width="4" stroke-dasharray="8 6"/><path d="M' + line(-4, top) + '" stroke="url(#hg)" stroke-width="5" stroke-linecap="round"/></g>' +
-    '<circle cx="' + top + '" cy="' + y(top) + '" r="4.5" fill="#fff" stroke="' + RAMP.OVER + '" stroke-width="3"/>' +
-    '<text x="' + (w - 18) + '" y="' + (y(top) + 28) + '" text-anchor="end" font-size="13.5" font-weight="600" fill="#506274">' + esc(label) + '</text>' +
-    '<g id="roller"><g transform="scale(' + 38 / 116 + ') translate(-60 -116)"><path d="' + rings(S.chair === 'power' ? 'powerBack' : 'manualBack') + '" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/><path d="' + rings(S.chair === 'power' ? 'powerRings' : 'manualRings') + '" fill="' + NAVY + '" fill-rule="evenodd"/></g></g>';
-  const put = x => { const g = $('roller'); if (g) g.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + (y(x) - 2.5).toFixed(1) + ') rotate(' + (-Math.atan(Math.max(0, x - flat) / (top - flat) * steep) * 180 / Math.PI).toFixed(2) + ')'); };
-  if (S.rolled || still()) { put(seat); S.rolled = true; return; }
-  S.rolled = true;
-  const t0 = performance.now(), T = 1600, ease = t => 1 - Math.pow(1 - t, 3.2);
-  put(-40);
-  (function step(t) { const k = Math.min(1, (t - t0) / T); put(-40 + (seat + 40) * ease(Math.max(0, k))); if (k < 1 && $('roller')) requestAnimationFrame(step); })(t0);
+/** The round sign beside the name: a wheelchair going up a slope in the map's colors. */
+const mark = () => '<svg class="mark" viewBox="0 0 76 76" aria-hidden="true"><defs><linearGradient id="mk"><stop offset=".1" stop-color="#2ba84a"/><stop offset=".55" stop-color="#e3b62c"/><stop offset=".95" stop-color="#e2562b"/></linearGradient><clipPath id="mc"><circle cx="38" cy="38" r="38"/></clipPath></defs><g clip-path="url(#mc)"><rect width="76" height="76" fill="' + NAVY + '"/><path d="M-2 66Q38 64 78 50" fill="none" stroke="url(#mk)" stroke-width="5"/><g transform="translate(37 59.5) rotate(-9) scale(.375) translate(-60 -116)"><path d="' + rings('manualRings') + '" fill="#fff" fill-rule="evenodd"/></g></g></svg>';
+/** What the map's colors mean: from level to the person's own limit, then what is over it. */
+function scale() {
+  const ramp = new RAMP.Ramp(S.up / 100), stops = Array.from({ length: 11 }, (_, i) => ramp.color(i / 10 * S.up / 100) + ' ' + i * 10 + '%').join(',');
+  return '<div class="scale"><div class="grow"><div class="bar" aria-hidden="true"><i style="background:linear-gradient(90deg,' + stops + ')"></i><i class="over"></i></div><div class="ends2" aria-hidden="true"><span>' + esc(L('Level')) + '</span><span>' + esc(LF('max %@', '\u2191' + limit(S.up) + ' \u2193' + limit(S.down))) + '</span></div><p class="sr">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p></div></div>';
 }
 
 /* ---------- where to? ---------- */
@@ -307,7 +287,7 @@ VIEWS.route = p => {
   if (R.busy) h += '<div class="row" style="min-height:44px" role="status"><span class="spin"></span>' + esc(R.status) + '</div>';
   else if (r) {
     if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min', minutes(r))) + '</span></p>';
-    h += numbers(r) + '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
+    h += numbers(r) + '<div class="pair three"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button>' + playButton('wide') + '<button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
     h += wayBack(r) + otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
   } else {
@@ -483,8 +463,9 @@ const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg '
 
 /* the height graph: where the climbs and the steep stretches are, never drawn more than 5 times steeper than the ground */
 const GRAPH_LEFT = 58;                          // room for the heights beside it; .axis in app.css has the same
-const graphHTML = (r, playing) => '<div><div class="graphbar"><span id="g-say"></span><button class="btn s" data-do="play" aria-label="' + esc(L(S.route.playing ? 'Pause the route preview' : 'Play the route from start to end')) + '">' + solid(S.route.playing ? 'pause' : 'play') + esc(L(S.route.playing ? 'Pause' : 'Play')) + '</button>' +
-  (playing ? '<button class="btn s" data-do="showAll" aria-label="' + esc(L('Show route details')) + '">' + icon('up') + '</button>' : '<button class="btn s" data-do="tall">' + icon(S.route.tall ? 'shrink' : 'updown') + esc(L(S.route.tall ? 'Real scale' : 'Stretch height')) + '</button>') + '</div>' +
+const playButton = cls => '<button class="btn ' + cls + '" data-do="play" aria-label="' + esc(L(S.route.playing ? 'Pause the route preview' : 'Play the route from start to end')) + '">' + solid(S.route.playing ? 'pause' : 'play') + esc(L(S.route.playing ? 'Pause' : 'Play')) + '</button>';
+const graphHTML = (r, playing) => '<div class="' + (playing ? '' : 'height') + '"><div class="graphbar"><b id="g-name">' + esc(L('Height')) + '</b><span id="g-say"></span>' +
+  (playing ? playButton('s') + '<button class="btn s" data-do="showAll" aria-label="' + esc(L('Show route details')) + '">' + icon('up') + '</button>' : '<button class="link" data-do="tall">' + icon(S.route.tall ? 'shrink' : 'updown') + esc(L(S.route.tall ? 'Real scale' : 'Stretch height')) + '</button>') + '</div>' +
   '<canvas class="graph" id="graph" tabindex="0" role="img"></canvas><div class="axis"><span>' + esc(L('Start')) + '</span><span>' + esc(distance(r.at[r.at.length - 1])) + '</span></div></div>';
 function graph() {
   const c = $('graph'), R = S.route; if (!c || !R || !R.r) return;
@@ -1007,7 +988,7 @@ function words() { $('credit').innerHTML = '© <a href="https://www.openstreetma
     document.addEventListener('pointerleave', () => M.map.scrollZoom.disable());
   }
 })();
-new ResizeObserver(() => { if (view() === 'home') hill(); measure(); if ($('graph')) graph(); }).observe($('panel'));
+new ResizeObserver(() => { measure(); if ($('graph')) graph(); }).observe($('panel'));
 addEventListener('resize', () => { words(); measure(); });
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { const k = innerHeight - visualViewport.height; document.documentElement.style.setProperty('--kb', k > 120 ? k + 'px' : '0px'); });
 $('panel').addEventListener('wheel', e => { const s = e.target.closest('.short'); if (s && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });

@@ -153,6 +153,7 @@
 "Head %@":"向%@出发",
 "Health":"医疗",
 "Height along the route, between %ld and %ld feet":"路线高度，介于 %ld 与 %ld 英尺之间",
+"Height":"高度",
 "Home":"家",
 "How far to trust them: the whole map was compared with a separate survey flown in 2011. Where the ground has stayed the same, 95% of the slopes agree within 1 percentage point, and 97% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.":"可信程度：整幅地图已与 2011 年的另一次航测比较。在地面没有变化的地方，95% 的坡度相差不超过 1 个百分点；标为超过 8.3% 的路段中，97% 在那次航测中也超过 7%。尚未与实地测量结果比较。",
 "How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.":"可信程度：在 OpenStreetMap 记录了道路哪一侧有人行道的地方，本地图补充的每 100 英里中有 99 英里正确，实际存在的每 100 英里中找到了 93 英里。约十分之九的人行道与已绘制位置相差不到 6 英尺（1.8 米）。随机选取 48 处与航拍照片核对，42 处在人行道上，1 处不在，5 处难以判断。",
