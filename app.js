@@ -115,7 +115,7 @@ function draw() {
   if (held) { const [d, x] = held.split('|'), b = [...p.querySelectorAll('[data-do]')].find(q => q.dataset.do === d && (q.dataset.v || '') === x); if (b) b.focus({ preventScroll: true }); }
   $('top').innerHTML = v === 'reach'
     ? '<button class="pill back" data-do="closeReach">' + icon('prev') + esc(L('Where I can go')) + '</button>'
-    : '<div class="pill brand">' + mark() + '<div style="min-width:0"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></div></div><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
+    : '<button class="pill brand" data-do="goHome" title="' + esc(L('Back to the first screen')) + '">' + mark() + '<span class="words"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></span><span class="sr">. ' + esc(L('Back to the first screen')) + '</span></button><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
   const more = v === 'home', me = v !== 'reach' && v !== 'nav';
   $('tools').innerHTML = (more ? '<div class="zoom"><button data-do="areas" aria-label="' + esc(L('Areas')) + '">' + icon('map') + '</button><button data-do="myspot" aria-label="' + esc(L('My location')) + '">' + icon('here') + '</button></div>' : '') +
     '<div class="zoom z"><button data-do="zoom" data-v="1" aria-label="' + esc(L('Zoom in')) + '">' + icon('plus') + '</button><button data-do="zoom" data-v="-1" aria-label="' + esc(L('Zoom out')) + '">' + icon('minus') + '</button></div>';
@@ -271,7 +271,7 @@ VIEWS.route = p => {
   const R = S.route, r = R.r, inputs = R.editing || (!r && !R.busy), from = R.from ? R.from.name : R.locating ? L('My location') : null;
   p.className = R.only ? '' : 'scrolls' + (inputs && r ? ' more' : '');
   if (R.only && r) { p.innerHTML = graphHTML(r, true); graph(); return; }
-  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>&nbsp;·&nbsp; ' + esc(LF('about %ld min', minutes(r))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
+  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>· ' + esc(LF('about %ld min', minutes(r))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
   if (r && !inputs) h += '<button data-do="share" aria-label="' + esc(L('Share this route')) + '" title="' + esc(L('Share this route')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('share') + '</button>';
   if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
   if (r && R.editing) h += '<button class="link" data-do="fold" style="padding:0 6px">' + esc(L('Done')) + '</button>';
@@ -864,6 +864,16 @@ const DO = {
   area(v) { const a = AREAS[+v], b = a.box; $('sheet').close(); M.fit([b[1], b[0], b[3], b[2]], { more: 10 }); if (!EMBED) history.replaceState(history.state, '', '#' + a.slug); },
   async myspot() { try { const p = await here(); M.go(p.lon, p.lat, { zoom: 15.4, duration: 900 }); } catch (e) { toast(String(e)); } },
   closeSheet() { $('sheet').close(); },
+  /* the name at the top: back to the first screen and the whole map. While guided it asks first. */
+  goHome() {
+    if (S.nav && !S.nav.arrived) { sheet(L('End guidance and go back to the first screen?'), '<div class="body"><div class="pair"><button class="btn wide" data-do="closeSheet">' + esc(L('Cancel')) + '</button><button class="btn end wide" data-do="leaveNav">' + esc(L('End')) + '</button></div></div>'); return; }
+    if (S.nav) nav.stop();
+    asked++; reached++; forgetSent(); stopPlay(); $('menu').hidden = true;
+    S.where = S.route = S.reach = S.card = null;
+    M.showRoute(null); M.showMark(null); M.showReach(null); M.showPerson(null); M.showEnds(); M.showDot(null);
+    draw(); M.fit(COUNTY);
+  },
+  leaveNav() { $('sheet').close(); if (S.nav) nav.stop(); DO.goHome(); },
   chair(v) {
     const again = S.chair === v; S.chair = v; keep.set('iam-chair', v);
     if (!again) { [S.up, S.down] = limitsOf(v); limitsChanged(); draw(); }
