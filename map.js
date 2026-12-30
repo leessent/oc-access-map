@@ -226,7 +226,12 @@ class AccessMap {
   }
   colors(ramp, first = 0) { return ['match', ['get', 'b'], ...ramp.colors.flatMap((c, i) => [first + i, c]), RAMP.OVER]; }
   farColors(ramp) { return ['match', ['get', 'q'], ...Array.from({ length: 41 }, (_, q) => [q, ramp.color(q / 200)]).flat(), 41, RAMP.STEPS, RAMP.NONE]; }
-  set(id, data) { const s = this.map.getSource(id); if (s) s.setData(data); }
+  /** Data for one of the layers. A link can ask for something before the map is up (a slow start): kept until it is. */
+  set(id, data) {
+    const s = this.map.getSource(id); if (s) { s.setData(data); return; }
+    if (!this.early) { const early = this.early = new Map(); this.map.once('style.load', () => { this.early = null; for (const [k, d] of early) this.set(k, d); }); }
+    this.early.set(id, data);
+  }
 
   /** The colors follow the person's uphill limit. */
   setLimit(limit) {
