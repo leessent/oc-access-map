@@ -299,7 +299,7 @@ VIEWS.route = p => {
   if (R.busy) h += '<div class="row" style="min-height:44px" role="status"><span class="spin"></span>' + esc(R.status) + '</div>';
   else if (r) {
     if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min at 2.2 mph', minutes(r.meters))) + '</span></p>';
-    h += '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
+    h += numbers(r) + '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
     h += wayBack(r) + otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
   } else {
@@ -337,9 +337,14 @@ function curbText(c) {
   const parts = [[c.ramps, '%ld with curb ramps'], [c.raised, '%ld with a raised curb'], [c.rolled, '%ld with a rolled curb'], [c.likely, '%ld with ramps likely'], [c.unknown, '%ld not recorded']].filter(x => x[0]).map(x => LF(x[1], x[0]));
   return parts.length ? LF('Curbs: %@', parts.join(', ')) : '';
 }
+/** The numbers that decide whether to go: high in the panel, so they never slide below its edge. */
+function numbers(r) {
+  const stat = (v, k) => '<div><b>' + esc(v) + '</b><span>' + esc(L(k)) + '</span></div>';
+  return '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(LF('%ld ft', Math.round(r.climb * 3.28084)), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
+}
 function summary(r) {
-  const stat = (v, k) => '<div><b>' + esc(v) + '</b><span>' + esc(L(k)) + '</span></div>', from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:12.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
-  let h = '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(LF('%ld ft', Math.round(r.climb * 3.28084)), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
+  const from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:12.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
+  let h = '';
   if (curbs) h += line(curbs, r.curbs.raised > 0);
   for (const e of r.ends || []) if (e.meters > 100) h += line(LF(e.start ? 'No path is mapped for the first %@ from %@.' : 'No path is mapped for the last %@ to %@.', distance(e.meters), e.name), true);
   if (r.trail >= 3) h += line(LF('%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.', distance(r.trail)), true);
@@ -469,7 +474,7 @@ function stepWords(r, to) {
 const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);
 
 /* the height graph: where the climbs and the steep stretches are, never drawn more than 5 times steeper than the ground */
-const graphHTML = (r, playing) => '<div><div class="graphbar"><span id="g-say"></span><button class="btn main s" data-do="play" aria-label="' + esc(L(S.route.playing ? 'Pause the route preview' : 'Play the route from start to end')) + '">' + solid(S.route.playing ? 'pause' : 'play') + esc(L(S.route.playing ? 'Pause' : 'Play')) + '</button>' +
+const graphHTML = (r, playing) => '<div><div class="graphbar"><span id="g-say"></span><button class="btn s" data-do="play" aria-label="' + esc(L(S.route.playing ? 'Pause the route preview' : 'Play the route from start to end')) + '">' + solid(S.route.playing ? 'pause' : 'play') + esc(L(S.route.playing ? 'Pause' : 'Play')) + '</button>' +
   (playing ? '<button class="btn s" data-do="showAll" aria-label="' + esc(L('Show route details')) + '">' + icon('up') + '</button>' : '<button class="btn s" data-do="tall">' + icon(S.route.tall ? 'shrink' : 'updown') + esc(L(S.route.tall ? 'Real scale' : 'Stretch height')) + '</button>') + '</div>' +
   '<canvas class="graph" id="graph" tabindex="0" role="img"></canvas><div class="axis"><span>' + esc(L('Start')) + '</span><span>' + esc(distance(r.at[r.at.length - 1])) + '</span></div></div>';
 function graph() {

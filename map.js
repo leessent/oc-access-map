@@ -161,6 +161,8 @@ const OV = [[COUNTY[0], COUNTY[3]], [COUNTY[2], COUNTY[3]], [COUNTY[2], COUNTY[1
 const EMPTY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** All around the map, for what fades: everything out of reach, or everything beside a route. */
+const WORLD = [[-120, 32], [-116, 32], [-116, 35], [-120, 35], [-120, 32]];
 class AccessMap {
   constructor(box, o) {
     this.limit = o.limit; this.pad = o.pad || { top: 0, right: 0, bottom: 0, left: 0 };
@@ -210,6 +212,7 @@ class AccessMap {
       { id: 'faded', type: 'fill', source: 'reach', filter: ['==', ['get', 'k'], 'out'], paint: { 'fill-color': '#f3f4f1', 'fill-opacity': .66 } },
       { id: 'edge-w', type: 'line', source: 'reach', filter: ['==', ['get', 'k'], 'edge'], layout: round, paint: { 'line-color': '#fff', 'line-width': 6 } },
       { id: 'edge-n', type: 'line', source: 'reach', filter: ['==', ['get', 'k'], 'edge'], layout: round, paint: { 'line-color': NAVY, 'line-width': 2.8 } },
+      { id: 'veil', type: 'fill', source: 'route', filter: ['==', ['get', 'k'], 'veil'], paint: { 'fill-color': '#f3f4f1', 'fill-opacity': .66 } },      // with a route on the map everything else steps back
       { id: 'way', type: 'line', source: 'route', filter: ['==', ['get', 'k'], 'way'], layout: round, paint: { 'line-color': ['get', 'c'], 'line-width': 10 } },
       { id: 'way-slope', type: 'line', source: 'route', filter: ['==', ['get', 'k'], 'slope'], layout: round, paint: { 'line-color': ['get', 'c'], 'line-width': 5 } },
       { id: 'way-gap', type: 'line', source: 'route', filter: ['==', ['get', 'k'], 'gap'], layout: round, paint: { 'line-color': '#5f6368', 'line-width': 4, 'line-dasharray': [1, 2.4] } },
@@ -289,8 +292,9 @@ class AccessMap {
 
   /* the route: a dark edge, its slope colors, and how steep the steep stretches get */
   showRoute(r, up, down) {
+    this.besideRoute(r && r.line);
     if (!r) { this.set('route', NONE); this.set('grade', NONE); this.routeBox = null; return; }
-    const ramp = new RAMP.RouteRamp(up / 100, down / 100), f = [feature('LineString', r.line, { k: 'way', c: r.kind === 'gentlest' ? '#c25e00' : '#203f8c' })], n = r.line.length;
+    const ramp = new RAMP.RouteRamp(up / 100, down / 100), f = [feature('Polygon', [WORLD], { k: 'veil' }), feature('LineString', r.line, { k: 'way', c: r.kind === 'gentlest' ? '#c25e00' : '#203f8c' })], n = r.line.length;
     const rough = j => r.kinds[j - 1] >= 10, blank = j => r.blanks && r.blanks[j - 1], bin = j => rough(j) ? -1 : blank(j) ? -2 : ramp.bin(r.slope[j]);      // an unpaved stretch is brown, one whose slope is not known gray
     for (let j = 1, from = 1; j < n; j++) if (j === n - 1 || bin(j + 1) !== bin(j)) {
       f.push(feature('LineString', r.line.slice(from - 1, j + 1), { k: 'slope', c: rough(j) ? RAMP.ROUGH : blank(j) ? RAMP.BLANK_LIGHT : ramp.color(r.slope[j]) })); from = j + 1;
@@ -306,6 +310,11 @@ class AccessMap {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     for (const l of [r.line, ...r.gaps, ...ends]) for (const [x, y] of l) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
     this.routeBox = box;
+  }
+  /** Crossings and steep spots within 8 m of the route stay as they are, the others step back with the map under them. */
+  besideRoute(line) {
+    const keep = line && line.length > 1 ? ['case', ['<=', ['distance', { type: 'LineString', coordinates: line }], 8], 1, .3] : 1;
+    this.ready.then(() => { this.map.setPaintProperty('rings', 'icon-opacity', keep); for (const k of ['circle-opacity', 'circle-stroke-opacity']) this.map.setPaintProperty('spots', k, keep); });
   }
   fitRoute(o) { if (this.routeBox) { const r = this.room(26); r.top += 22; r.right += this.pad.left > 100 ? 14 : 50; this.fit(this.routeBox, Object.assign({ room: r }, o)); } }
   showEnds(a, b) { this.set('ends', all([a && feature('Point', [a.lon, a.lat], { i: 'pin-a' }), b && feature('Point', [b.lon, b.lat], { i: 'pin-b' })].filter(Boolean))); }
@@ -338,8 +347,7 @@ class AccessMap {
   showReach(a) {
     if (!a) { this.set('reach', NONE); return; }
     const close = r => (r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : r.concat([r[0]])), out = a.outer.map(close), holes = (a.holes || []).map(close);
-    const world = [[-120, 32], [-116, 32], [-116, 35], [-120, 35], [-120, 32]];
-    this.set('reach', all([feature('Polygon', [world, ...out], { k: 'out' }), ...holes.map(h => feature('Polygon', [h], { k: 'out' })), ...[...out, ...holes].map(r => feature('LineString', r, { k: 'edge' }))]));
+    this.set('reach', all([feature('Polygon', [WORLD, ...out], { k: 'out' }), ...holes.map(h => feature('Polygon', [h], { k: 'out' })), ...[...out, ...holes].map(r => feature('LineString', r, { k: 'edge' }))]));
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     for (const r of out) for (const [x, y] of r) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
     this.reachBox = out.length ? box : null;
