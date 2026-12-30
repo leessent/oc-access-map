@@ -340,7 +340,7 @@
 "This spot may be off by about %@.":"此位置可能有约 %@ 的误差。",
 "This way is shorter and steeper, but every stretch stays within your limits.":"这条路线较短也较陡，但每一段都在您的上限之内。",
 "This way is shorter, but %@ of it is over your limits, up to %@.":"这条路线较短，但其中 %@ 超过您的上限，最高 %@。",
-"Times are estimates: about 2.2 mph on level ground, and slower uphill for a chair pushed by hand, about a third of that speed at 8%. Waiting at signals and resting are not included.":"时间为估算：平地约每小时 2.2 英里；手动轮椅上坡时更慢，坡度 8% 时约为该速度的三分之一。不包括等红灯和休息的时间。",
+"Times are estimates: about 2.2 mph on level ground, and slower on slopes, up or down, for a chair pushed by hand, less than half of that speed at 8%. Waiting at signals and resting are not included.":"时间为估算：平地约每小时 2.2 英里；手动轮椅上坡和下坡时都更慢，坡度 8% 时不到该速度的一半。不包括等红灯和休息的时间。",
 "Total climb":"总爬升",
 "Train or bus station":"火车站或公交总站",
 "Transit":"公交",
