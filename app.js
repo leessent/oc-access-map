@@ -274,7 +274,15 @@ document.addEventListener('focusin', e => {
 /* ---------- the route ---------- */
 const newRoute = o => Object.assign({ from: null, to: null, extra: 0, other: null, busy: false, locating: false, status: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
 const endLine = (name, b) => '<div class="line"><span class="dot' + (b ? ' b' : '') + '"></span><span>' + esc(name) + '</span></div>';
-const minutes = m => Math.max(1, Math.round(m / 60));
+/** Pushed by hand, or by a motor that keeps its speed uphill? With limits of their own: a motor from 10% uphill on. */
+const byHand = () => S.chair === 'manual' || S.chair === 'custom' && S.up <= 10;
+/** How long a route takes from `from` meters on: 1 m/s (2.2 mph), and uphill by hand 8% slower for every percent of slope, down to 0.3 m/s.
+    Measured: 1.01 m/s on a level floor, 0.37 on an 8% ramp (Cowan 2009); 0.41 of 0.67 at 5%, 0.22 at 8.3% (PLOS One 2025). The same in RouteResult.seconds. */
+function minutes(r, from = 0) {
+  let t = 0; const hand = byHand();
+  for (let k = 1; k < r.at.length; k++) { const len = r.at[k] - Math.max(from, r.at[k - 1]); if (len > 0) t += len / (hand && r.slope[k] > 0 ? Math.max(.3, 1 - 8 * r.slope[k]) : 1); }
+  return Math.max(1, Math.round(t / 60));
+}
 VIEWS.pick = p => {
   p.className = 'card';
   p.innerHTML = '<div class="row" style="gap:12px"><span style="color:var(--navy)">' + icon('tap') + '</span><b class="grow" style="font-weight:600">' + esc(L(S.route.pick === 'from' ? 'Tap the map to choose a start.' : 'Tap the map to choose a destination.')) + '</b><button class="link" data-do="cancelPick">' + esc(L('Cancel')) + '</button></div>';
@@ -283,7 +291,7 @@ VIEWS.route = p => {
   const R = S.route, r = R.r, inputs = R.editing || (!r && !R.busy), from = R.from ? R.from.name : R.locating ? L('My location') : null;
   p.className = R.only ? '' : 'scrolls' + (inputs && r ? ' more' : '');
   if (R.only && r) { p.innerHTML = graphHTML(r, true); graph(); return; }
-  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>&nbsp;·&nbsp; ' + esc(LF('about %ld min', minutes(r.meters))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
+  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>&nbsp;·&nbsp; ' + esc(LF('about %ld min', minutes(r))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
   if (r && !inputs) h += '<button data-do="share" aria-label="' + esc(L('Share this route')) + '" title="' + esc(L('Share this route')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('share') + '</button>';
   if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:40px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
   if (r && R.editing) h += '<button class="link" data-do="fold" style="padding:0 6px">' + esc(L('Done')) + '</button>';
@@ -298,7 +306,7 @@ VIEWS.route = p => {
   }
   if (R.busy) h += '<div class="row" style="min-height:44px" role="status"><span class="spin"></span>' + esc(R.status) + '</div>';
   else if (r) {
-    if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min at 2.2 mph', minutes(r.meters))) + '</span></p>';
+    if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min', minutes(r))) + '</span></p>';
     h += numbers(r) + '<div class="pair"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button><button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
     h += wayBack(r) + otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
@@ -690,11 +698,11 @@ const nav = {
   },
   async awake() { try { this.lock = await navigator.wakeLock.request('screen'); } catch (e) { this.lock = null; } },
   load(r) {
-    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', warn: '', left: this.left(r.meters), at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
+    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', warn: '', left: this.left(r), at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
   },
   replace(r) { this.load(r); this.say(L('New route found.')); draw(); this.look(true); },
   stop() { if (this.watch !== undefined) navigator.geolocation.clearWatch(this.watch); this.watch = undefined; if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (window.speechSynthesis) speechSynthesis.cancel(); S.nav = null; },
-  left: m => LF('%@ · about %ld min left', distance(m), minutes(m)),
+  left: (r, along = 0) => LF('%@ · about %ld min left', distance(Math.max(0, r.meters - along)), minutes(r, along)),
   bearing(a, b) { const dx = (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), dy = b[1] - a[1]; if (!dx && !dy) return null; const d = Math.atan2(dx, dy) * 180 / Math.PI; return d < 0 ? d + 360 : d; },
   ahead(r, i, t, m) { const n = r.line.length; if (i + 1 >= n) return r.line[n - 1]; const s = r.at[i] + t * (r.at[i + 1] - r.at[i]); let k = i + 1; while (k < n - 1 && r.at[k] < s + m) k++; return r.line[k]; },
   project(p, line, from, to) {
@@ -719,7 +727,7 @@ const nav = {
     N.off = 0; N.lost = false; N.last = hit.i;
     const a = r.line[hit.i], b = r.line[hit.i + 1], on = [a[0] + (b[0] - a[0]) * hit.t, a[1] + (b[1] - a[1]) * hit.t], h = this.bearing(on, this.ahead(r, hit.i, hit.t, 15)); if (h !== null) N.heading = h;
     const along = r.at[hit.i] + hit.t * (r.at[hit.i + 1] - r.at[hit.i]), total = r.at[n - 1], end = { lon: r.line[n - 1][0], lat: r.line[n - 1][1] };
-    N.left = this.left(Math.max(0, total - along));
+    N.left = this.left(r, along);
     if (total - along < 12 || metersApart(p, end) < 12) { N.arrived = true; N.icon = 'flag'; N.text = LF('You have arrived at %@.', N.to); N.dist = N.warn = ''; this.say(N.text); draw(); this.look(); return; }
     const next = r.words.find(s => s.at < n && r.at[s.at] > along + 3);
     if (next) {
@@ -855,7 +863,7 @@ function about() {
     '<section>' + fold('How slopes are measured', p('Each short piece of sidewalk gets its slope from the ground points of USGS lidar surveys, mostly flown in 2018 and 2023, fitted along the line. About 95% of pieces use lidar points; the rest use USGS 1 m elevation models. About 30 miles of streets were built after the surveys, so their slope is not known yet.'), p('Under the ADA, a slope under 2% is level and 8.3% (1:12) is the steepest a ramp may be.'), p('How far to trust them: the whole map was compared with a separate survey flown in 2011. Where the ground has stayed the same, 95% of the slopes agree within 1 percentage point, and 97% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.'), p('On most bridges the slope comes from lidar points on the bridge itself. Where there are not enough of them, and where a path passes under a bridge, it comes from the ground on both sides instead.')) +
       fold('Where the sidewalks come from', p('OpenStreetMap has about 1,700 miles of sidewalks drawn here. For most other streets the map adds them itself: about 750 miles where OpenStreetMap only records that a street has one, and about 7,400 miles found in USGS lidar surveys of 2011 and 2018 and in public air photos of 2020, 2022 and 2024. The surveys show the shape and brightness of the edges of a street, the photos what lies beside it. These are called likely, because nobody has confirmed them yet.'), p('How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.'), p('Where no sidewalk was seen, the map follows the street and says so. Crossings are added from corner to corner where sidewalks meet a street. Streets may have changed since the surveys and photos.')) +
       fold('Crossings and curb ramps', p('Zoom in to see a ring at each mapped crossing: green where OpenStreetMap records a curb ramp or a level curb, dashed green where a ramp is likely, red where a raised curb is recorded, gray where nothing is known. About one crossing in forty has its curb recorded so far.'), p('A ramp is called likely where nearly all crossings of the same kind have one: with walk signals, with a marked crosswalk, with yellow warning pads, recorded or seen in air photos, or in an area built after 1985. In a check against the corner lists of three cities, both corners had a ramp at 1,639 of 1,682 such crossings.')) +
-      fold('Guidance', p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.') + p('While you are guided, Send where I am makes a link with the spot where you are and the time. Whoever gets it sees that spot on the map.')) +
+      fold('Guidance', p('Times are estimates: about 2.2 mph on level ground, and slower uphill for a chair pushed by hand, about a third of that speed at 8%. Waiting at signals and resting are not included.') + p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.') + p('While you are guided, Send where I am makes a link with the spot where you are and the time. Whoever gets it sees that spot on the map.')) +
       (TOGETHER || APPLE || wide() && !installer ? '' : fold('Put the map on your home screen', p('It opens like an app, full screen.'), installer ? '<button class="btn m main" data-do="install">' + esc(L('Install')) + '</button>' : p('In Chrome, open the menu with the three dots and choose Add to Home screen.'))) +
       (OFFLINE ? fold('Use it without a connection', p('The parts of the map you have looked at open without a connection too. To have all 34 cities on this device, save the whole map once.'), '<div id="whole">' + wholeSays() + '</div>') : '') +
       fold('Data', p('Sidewalks, paths and crossings © OpenStreetMap contributors, available under the Open Database License.'), '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>', p('Ground heights from the USGS 3D Elevation Program (public domain).'), p('Air photos from the USDA National Agriculture Imagery Program (public domain).'), p('Bus lines at the stops from the Orange County Transportation Authority, November 2026.')) +
@@ -885,9 +893,10 @@ const DO = {
   keepStart() { const w = S.where; w.editing = false; w.startOnMap = blocked && !w.start; w.startText = ''; w.hits = []; draw(); if (w.text) look(w.text, w.start); },
   clearEnd() { S.where.text = ''; S.where.hits = []; $('w-end').value = ''; draw(); $('w-end').focus(); },
   async startHere() { const w = S.where; w.message = L('Finding your location...'); draw(); try { await here(); w.start = null; w.message = ''; M.showEnds(); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower(); } catch (e) { w.message = String(e); draw(); } },
-  pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }); },
-  pickSaved(v) { DO.took(place(S.saved[+v])); },
-  took(p) { const w = S.where; if (!w.editing && !w.startOnMap) { plan(w.start, p); return; } w.start = p; M.showEnds(p, null); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower();
+  pickHit(v) { const h = S.where.hits[+v]; DO.took({ name: h.title, lat: h.lat, lon: h.lon }, true); },
+  pickSaved(v) { DO.took(place(S.saved[+v]), true); },
+  // a tap on the map can set the start first; a place from the list belongs to the box it was typed in
+  took(p, list) { const w = S.where; if (!w.editing && (list || !w.startOnMap)) { plan(w.start, p); return; } w.start = p; M.showEnds(p, null); DO.keepStart(); if (wide()) $('w-end').focus(); else DO.lower();
     if (!M.visible(p.lon, p.lat) || M.map.getZoom() < 13.5) setTimeout(() => { if (S.where === w) M.go(p.lon, p.lat, { zoom: Math.max(14.6, M.map.getZoom()), duration: 900 }); }, 80);          // the destination is often close by
   },
   chip(k) { const s = savedAs(k); if (s) plan(S.where.start, place(s)); else choose(k, k === 'house' ? 'Home' : 'Work', p => { const start = S.where && S.where.start; DO.setKept(k, p); plan(start || null, { ...p, name: L(k === 'house' ? 'Home' : 'Work') }); }); },
@@ -917,7 +926,7 @@ const DO = {
   nearHit(i) { const p = S.route.near[+i]; stopPlay(true); M.showMark(p, nearSays(p), NEAR[p.kind][0]); draw();
     const b = S.route.to; M.fit([Math.min(p.lon, b.lon), Math.min(p.lat, b.lat), Math.max(p.lon, b.lon), Math.max(p.lat, b.lat)], { more: 78, duration: 700 }); },     // the destination too, so it is clear where the place is from there
   share() {
-    const R = S.route, text = LF('Wheelchair route, %@, about %ld min', distance(R.r.meters), minutes(R.r.meters)) + (named(R.from) && named(R.to) ? ': ' + LF('%@ to %@', R.from.name, R.to.name) : '');
+    const R = S.route, text = LF('Wheelchair route, %@, about %ld min', distance(R.r.meters), minutes(R.r)) + (named(R.from) && named(R.to) ? ': ' + LF('%@ to %@', R.from.name, R.to.name) : '');
     return DO.send(text, tripLink(R), 'Share this route');
   },
   /** While guiding: the spot where the person is now, for family or a friend. A fresh fix if one comes within three seconds, or else the last one with its own time. */
