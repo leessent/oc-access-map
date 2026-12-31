@@ -218,7 +218,7 @@ details { border-top: 1px solid var(--hair); } details:last-of-type { border-bot
   #panel.where { top: 82px; max-height: calc(100% - 98px); } #panel.where.open { bottom: 16px; }
   #tools { bottom: 34px; right: 16px; }
   #credit { left: auto; right: 14px; bottom: 9px; max-width: none; font-size: 11px; }
-  #ranges { left: 424px; bottom: auto; top: 18px; }
+  #ranges { left: 408px; transform: translateX(-100%); bottom: auto; top: 16px; padding: 4px; } #ranges button { height: 44px; padding: 0 12px; } :lang(vi) #ranges button { padding: 0 6px; font-size: 14px; }      /* beside the title, flush with the card */
   #toast { left: calc(50% + 200px); top: 18px; }
   .list { margin: 0 -20px; } #panel .list { padding-bottom: 12px; }
 }
