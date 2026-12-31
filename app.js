@@ -158,9 +158,9 @@ VIEWS.home = p => {
   const h = savedAs('house'), w = savedAs('work'), others = S.saved.filter(q => q !== h && q !== w);
   const b = (q, name, ic, what) => '<button data-do="' + (q ? 'goSaved' : 'addPlace') + '" data-v="' + (q ? S.saved.indexOf(q) : what) + '"' + (q ? ' aria-label="' + esc(LF('Route to %@', q.name)) + '"' : '') + '>' + icon(ic) + '<span>' + esc(q ? q.name : name) + '</span></button>';
   p.className = 'home';
-  p.innerHTML = '<button class="whereto" data-do="where" aria-label="' + esc(L('Where to? Search for a destination')) + '">' + icon('search') + '<span>' + esc(L('Where to?')) + '</span></button>' +
+  p.innerHTML = '<div class="go"><button class="whereto" data-do="where" aria-label="' + esc(L('Where to? Search for a destination')) + '">' + icon('search') + '<span>' + esc(L('Where to?')) + '</span></button>' +
     '<div class="short' + (others.length ? '' : ' even') + '">' + [b(h, L('Home'), 'house', 'house'), b(w, L('Work'), 'work', 'work'), ...others.map(q => b(q, q.name, PATHS[q.icon] ? q.icon : 'star')), b(null, L('Add'), 'plus', 'any')].join('') + '</div>' +
-    '<button class="reach first" data-do="reach">' + icon('reach') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button>' +
+    '<button class="reach first" data-do="reach">' + icon('reach') + '<span>' + esc(L('See where I can go')) + '</span>' + icon('next') + '</button></div>' +
     '<div class="mine">' + tabs() + scale() + '</div>' +
     (installer && !wide() && innerHeight >= 700 && keep.get('iam-noinstall') !== '1' ? '<div class="install"><img src="icon-192.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><b>' + esc(L('Put the map on your home screen')) + '</b><button class="btn s main" data-do="install">' + esc(L('Install')) + '</button><button class="x" data-do="noInstall" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div>' : '');
 };
