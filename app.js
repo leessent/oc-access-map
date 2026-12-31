@@ -252,7 +252,7 @@ document.addEventListener('focusin', e => {
 });
 
 /* ---------- the route ---------- */
-const newRoute = o => Object.assign({ from: null, to: null, extra: 0, other: null, busy: false, locating: false, status: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
+const newRoute = o => Object.assign({ from: null, to: null, extra: 0, other: null, busy: false, locating: false, status: '', problem: '', apart: 0, long: '', r: null, editing: false, pick: null, scrub: null, playing: false, only: false, tall: false }, o);
 const endLine = (name, b) => '<div class="line"><span class="dot' + (b ? ' b' : '') + '"></span><span>' + esc(name) + '</span></div>';
 /** Pushed by hand, or by a motor that keeps its speed uphill? With limits of their own: a motor from 10% uphill on. */
 const byHand = () => S.chair === 'manual' || S.chair === 'custom' && S.up <= 10;
@@ -263,15 +263,17 @@ function minutes(r, from = 0) {
   for (let k = 1; k < r.at.length; k++) { const len = r.at[k] - Math.max(from, r.at[k - 1]); if (len > 0) t += len / (hand ? Math.max(.3, 1 - (r.slope[k] > 0 ? 8 : -7.2) * r.slope[k]) : 1); }
   return Math.max(1, Math.round(t / 60));
 }
+/** "about 45 min", from two hours on in half hours: "about 2.5 hr". */
+const hours = m => String(Math.round(m / 30) / 2), howLong = m => m < 120 ? LF('about %ld min', m) : LF('about %@ hr', hours(m));
 VIEWS.pick = p => {
   p.className = 'card';
   p.innerHTML = '<div class="row" style="gap:12px"><span style="color:var(--navy)">' + icon('tap') + '</span><b class="grow" style="font-weight:600">' + esc(L(S.route.pick === 'from' ? 'Tap the map to choose a start.' : 'Tap the map to choose a destination.')) + '</b><button class="link" data-do="cancelPick">' + esc(L('Cancel')) + '</button></div>';
 };
 VIEWS.route = p => {
-  const R = S.route, r = R.r, inputs = R.editing || (!r && !R.busy), from = R.from ? R.from.name : R.locating ? L('My location') : null;
+  const R = S.route, r = R.r, bad = refusal(R), inputs = R.editing || !!bad || (!r && !R.busy), from = R.from ? R.from.name : R.locating ? L('My location') : null;
   p.className = R.only ? '' : 'scrolls' + (inputs && r ? ' more' : '');
   if (R.only && r) { p.innerHTML = graphHTML(r, true); graph(); return; }
-  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>· ' + esc(LF('about %ld min', minutes(r))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
+  let h = '<div class="route"><div class="head" style="gap:4px">' + (r && !inputs ? '<div class="far grow">' + esc(distance(r.meters)) + ' <span>· ' + esc(howLong(minutes(r))) + '</span></div>' : '<h2>' + esc(L('Route')) + '</h2>');
   if (r && !inputs) h += '<button data-do="share" aria-label="' + esc(L('Share this route')) + '" title="' + esc(L('Share this route')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('share') + '</button>';
   if (R.to && R.to.name !== L('My location') && !savedAt(R.to)) h += '<button data-do="saveTo" aria-label="' + esc(L('Save the destination')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon('star') + '</button>';
   if (r && R.editing) h += '<button class="link" data-do="fold" style="padding:0 6px">' + esc(L('Done')) + '</button>';
@@ -280,13 +282,15 @@ VIEWS.route = p => {
   if (r && !inputs) h += nearChips(R);
   if (inputs) {
     const end = (k, name, what, none) => '<div class="end"><button data-do="pickEnd" data-v="' + k + '"><span class="dot' + (k === 'to' ? ' b' : '') + '"></span><span class="grow"><small>' + esc(L(what)) + '</small><b' + (name ? '' : ' class="quiet"') + '>' + esc(name || L(none)) + '</b></span></button>' + mapButton('pickOnMap', k, what) + '</div>';
-    h += '<div class="setup"><div class="ends">' + end('from', from, 'Start', 'Choose a start') + end('to', R.to && R.to.name, 'Destination', 'Choose a destination') + '</div><button class="x" data-do="swap" aria-label="' + esc(L('Swap start and destination')) + '">' + icon('swap') + '</button></div>' + tabs() +
+    h += '<div class="setup"><div class="ends">' + end('from', from, 'Start', 'Choose a start') + end('to', R.to && R.to.name, 'Destination', 'Choose a destination') + '</div><button class="x" data-do="swap" aria-label="' + esc(L('Swap start and destination')) + '">' + icon('swap') + '</button></div>' + (bad ? whyBox(bad) : '');
+    if (R.editing || !bad) h += tabs() +
       (S.chair === 'custom' ? sliders() : '<p class="small quiet">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p>') +
-      '<label class="switch"><span>' + esc(L('Avoid streets without a known sidewalk')) + '</span><input type="checkbox" role="switch" id="avoid"' + (S.avoid ? ' checked' : '') + '></label><hr>';
+      '<label class="switch"><span>' + esc(L('Avoid streets without a known sidewalk')) + '</span><input type="checkbox" role="switch" id="avoid"' + (S.avoid ? ' checked' : '') + '></label>' + (bad ? '' : '<hr>');
   }
   if (R.busy) h += '<div class="row" style="min-height:44px" role="status"><span class="spin"></span>' + esc(R.status) + '</div>';
+  else if (bad) ;                                 // the box above says it all
   else if (r) {
-    if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(LF('about %ld min', minutes(r))) + '</span></p>';
+    if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(howLong(minutes(r))) + '</span></p>';
     h += numbers(r) + '<div class="pair three"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button>' + playButton('wide') + '<button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
     h += wayBack(r) + otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
@@ -295,8 +299,28 @@ VIEWS.route = p => {
     if (!R.from && !R.to) h += '<button class="link" data-do="example">' + esc(L('Try an example route')) + '</button>';
   }
   p.innerHTML = h + '</div>';
-  if (r && !R.busy) graph();
+  if (r && !R.busy && !bad) graph();
 };
+/** Why there is no route to show, and the buttons that help: {title, text, go: [[what to do, its value, words], ...]}; null when there is one. */
+function refusal(R) {
+  const p = R.problem, at = R.apart ? distance(R.apart) : '', other = k => ['pickEnd', k, k === 'from' ? 'Change the start' : 'Change destination'];
+  if (R.busy || !R.from || !R.to) return null;
+  if (R.r) return R.r.kind !== 'gentlest' ? null : { title: 'No route within your limits', text: LF('The gentlest way is %@ long. %@ of it is too steep, up to %@.', distance(R.r.meters), far(R.r.steepMeters), percent(R.r.steepest)), go: R.editing && S.chair === 'custom' ? [] : [['tune', '', 'Change my limits']] };
+  switch (p) {
+    case 'long': return { title: 'A long trip', text: LF('It is %@ in a straight line. Check your battery and the way back before you go.', at), go: [other('to'), ['goAnyway', '', 'Go anyway']] };
+    case 'far': return { title: 'Too far for one route', text: LF('It is %@ in a straight line. This map plans up to %@.', at, LF('%@ mi', 20)), go: [other('to')] };
+    case 'startOutside': return { title: 'Outside this map', text: L('The start is not in the 34 cities this map covers in Orange County, California.'), go: [other('from')] };
+    case 'endOutside': case 'outside': return { title: 'Outside this map', text: L('The destination is not in the 34 cities this map covers in Orange County, California.'), go: [other('to')] };
+    case 'startNoPath': return { title: 'No sidewalk near the start', text: L('There is no mapped path within a quarter mile of it.'), go: [other('from')] };
+    case 'endNoPath': return { title: 'No sidewalk near the destination', text: L('There is no mapped path within a quarter mile of it.'), go: [other('to')] };
+    case 'same': return { title: 'Start and destination are the same', text: '', go: [other('to')] };
+    case 'street': return { title: 'No way on known sidewalks', text: L('Every way there uses a street without a known sidewalk.'), go: [['allowStreets', '', 'Allow those streets']] };
+    case 'none': return { title: 'No path connects these places', text: L('The sidewalks on this map do not meet between them.'), go: [other('to')] };
+    case 'failed': return { title: 'The map could not be loaded', text: L('Check your connection and try again.'), go: [['again', '', 'Try again']] };
+  }
+  return null;
+}
+const whyBox = w => '<div class="why" role="alert">' + icon('warn') + '<div class="grow"><b>' + esc(L(w.title)) + '</b>' + (w.text ? '<p>' + esc(w.text) + '</p>' : '') + '</div>' + (w.go.length ? '<div class="go2">' + w.go.map(([what, v, words], i) => '<button class="btn' + (i < w.go.length - 1 ? '' : ' main') + '" data-do="' + what + '" data-v="' + v + '">' + esc(L(words)) + '</button>').join('') + '</div>' : '') + '</div>';
 /** Beside the destination: a restroom, accessible parking, buses, and how far each is to roll. */
 const NEAR = { restroom: ['restroom', 'Restroom'], access: ['restroom', 'Restroom, wheelchair accessible'], parking: ['parking', 'Accessible parking'], stop: ['bus'] };
 const busesOf = p => p.buses.slice(0, 4).join(', ') + (p.buses.length > 4 ? ' +' + (p.buses.length - 4) : '');
@@ -351,10 +375,6 @@ function summary(r) {
   if (model >= 1) h += line(LF('Slopes on this route: %ld%% from lidar points, %ld%% from the 1 m elevation model, which is less detailed.', 100 - model, model));
   return h;
 }
-const PROBLEM = {
-  startOutside: 'The start is outside the map area. This map covers 34 cities in Orange County, California.', endOutside: 'The destination is outside the map area. This map covers 34 cities in Orange County, California.', outside: 'That place is outside the 34 cities on this map.',
-  far: 'These places are too far apart for one route. Try a trip of about 10 miles or less.', startNoPath: 'There is no mapped path within 400 m of the start.', endNoPath: 'There is no mapped path within 400 m of the destination.', same: 'The start and destination are the same spot.', none: 'No path connects these places on this map.', street: 'Every way there uses a street without a known sidewalk. Turn that switch off to see a route.'
-};
 /** A trip as a link: start, destination and limits stand behind the #, which browsers never send to a server. */
 const named = p => p.name && p.name !== L('My location');
 function tripLink(R) {
@@ -396,6 +416,8 @@ function offMap(r, from, to) {
   const spots = [r.line, ...r.gaps].flatMap(l => l.length ? [l[0], l[l.length - 1]] : []).map(([lon, lat]) => ({ lat, lon }));
   return [from, to].map((p, i) => { const near = spots.reduce((a, b) => metersApart(p, b) < metersApart(p, a) ? b : a); return { name: p.name, start: i === 0, meters: metersApart(p, near), line: [[p.lon, p.lat], [near.lon, near.lat]] }; }).filter(e => e.meters > 25);
 }
+/** A long trip is asked about once: the yes holds while one of its ends stays. */
+const spotOf = p => p.lat + ',' + p.lon;
 async function find(o) {
   const R = S.route; if (!R) return;
   const n = ++asked;
@@ -406,8 +428,8 @@ async function find(o) {
     R.r = null; R.busy = R.locating; R.status = R.locating ? L('Finding your location...') : L((R.pick || (R.from ? 'to' : 'from')) === 'from' ? 'Tap the map or search to choose a start.' : 'Tap the map or search to choose a destination.');
     M.showRoute(null); draw(); return;
   }
-  R.busy = true; R.status = L('Finding a route...'); draw();
-  const trip = { from: R.from, to: R.to, up: S.up, down: S.down, avoidStreets: S.avoid }, still = () => n === asked && S.route === R;
+  R.busy = true; R.problem = ''; R.status = L('Finding a route...'); draw();
+  const trip = { from: R.from, to: R.to, up: S.up, down: S.down, avoidStreets: S.avoid, anyway: [R.from, R.to].some(p => spotOf(p) === R.long) || !!S.nav }, still = () => n === asked && S.route === R;
   const dressed = r => { r.ends = offMap(r, trip.from, trip.to); r.words = stepWords(r, trip.to.name); return r; };
   let got_;
   try { got_ = await finder.ask('route', { ...trip, extra: R.extra }); } catch (e) { got_ = { failed: true }; }
@@ -415,11 +437,11 @@ async function find(o) {
   const r = got_.route || null;
   R.busy = false; R.r = r;
   if (r) { dressed(r); R.editing = R.editing && !!(o && o.stay); R.status = statusOf(r); }          // folded again, unless a slider is being moved
-  else R.status = got_.failed ? L('The map data could not be loaded. Check your connection and try again.') : L(PROBLEM[got_.problem === 'none' && trip.avoidStreets ? 'street' : got_.problem] || PROBLEM.none);
+  else { R.problem = got_.failed ? 'failed' : got_.problem === 'none' && trip.avoidStreets ? 'street' : got_.problem || 'none'; R.apart = got_.apart || 0; R.status = ''; }
   M.showRoute(r, S.up, S.down);
   draw();
   if (S.nav && r) nav.replace(r); else if (r) M.fitRoute(); else if (R.from && R.to) M.fit([Math.min(R.from.lon, R.to.lon), Math.min(R.from.lat, R.to.lat), Math.max(R.from.lon, R.to.lon), Math.max(R.from.lat, R.to.lat)], { more: 60, maxZoom: 15 });
-  if (!r || S.nav) return;
+  if (!r || S.nav || r.kind === 'gentlest') return;
   const mine = () => still() && !S.nav, more = () => { if (!R.playing) draw(); };
   if (!R.near) finder.ask('nearby', { lat: trip.to.lat, lon: trip.to.lon, limit: Math.min(S.up, S.down) / 100, avoidStreets: S.avoid }).then(list => { if (mine()) { R.near = list; more(); } }, () => {});
   if (R.extra) return;
@@ -566,7 +588,7 @@ async function reach() {
   try { a = await finder.ask('reach', { lat: R.start.lat, lon: R.start.lon, miles: R.miles, limit: R.limit, avoidStreets: S.avoid }); } catch (e) { a = { failed: true }; }
   if (n !== reached || S.reach !== R) return;
   R.busy = false;
-  if (a.outer) { R.area = a; R.places = a.places; } else { R.places = []; R.area = null; R.message = a.failed ? L('The map data could not be loaded. Check your connection and try again.') : a.problem === 'outside' ? L(PROBLEM.startOutside) : L(PROBLEM.startNoPath); R.pick = true; }
+  if (a.outer) { R.area = a; R.places = a.places; } else { R.places = []; R.area = null; R.message = a.failed ? L('The map data could not be loaded. Check your connection and try again.') : a.problem === 'outside' ? L('The start is outside the map area. This map covers 34 cities in Orange County, California.') : L('There is no mapped path within 400 m of the start.'); R.pick = true; }
   draw(); M.showReach(R.area); M.showPerson(R.area ? R.start : null, S.chair === 'power');
   if (R.area && M.reachBox) M.fit(M.reachBox, { more: 18 });
 }
@@ -685,7 +707,7 @@ const nav = {
   },
   replace(r) { this.load(r); this.say(L('New route found.')); draw(); this.look(true); },
   stop() { if (this.watch !== undefined) navigator.geolocation.clearWatch(this.watch); this.watch = undefined; if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (window.speechSynthesis) speechSynthesis.cancel(); S.nav = null; },
-  left: (r, along = 0) => LF('%@ · about %ld min left', distance(Math.max(0, r.meters - along)), minutes(r, along)),
+  left: (r, along = 0) => (minutes(r, along) < 120 ? LF('%@ · about %ld min left', distance(Math.max(0, r.meters - along)), minutes(r, along)) : LF('%@ · about %@ hr left', distance(Math.max(0, r.meters - along)), hours(minutes(r, along)))),
   bearing(a, b) { const dx = (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), dy = b[1] - a[1]; if (!dx && !dy) return null; const d = Math.atan2(dx, dy) * 180 / Math.PI; return d < 0 ? d + 360 : d; },
   ahead(r, i, t, m) { const n = r.line.length; if (i + 1 >= n) return r.line[n - 1]; const s = r.at[i] + t * (r.at[i + 1] - r.at[i]); let k = i + 1; while (k < n - 1 && r.at[k] < s + m) k++; return r.line[k]; },
   project(p, line, from, to) {
@@ -905,6 +927,8 @@ const DO = {
   goSaved(v) { S.card = null; plan(null, place(S.saved[+v])); },
   addPlace(v) { if (v === 'any') choose('any', 'Add a place', async p => savePlace(p, p.name === L('My location') ? await finder.ask('address', { lat: p.lat, lon: p.lon }).catch(() => '') || L('Saved place') : p.name)); else choose(v, v === 'house' ? 'Home' : 'Work', p => { DO.setKept(v, p); draw(); }); },
   closeRoute() { asked++; forgetSent(); stopPlay(); S.route = null; M.showRoute(null); M.showMark(null); M.showEnds(); M.showDot(null); if (S.reach && S.reach.area) { M.showReach(S.reach.area); M.showPerson(S.reach.start, S.chair === 'power'); } draw(); if (S.reach && M.reachBox) M.fit(M.reachBox, { more: 18 }); },
+  goAnyway() { S.route.long = spotOf(S.route.to); find(); }, again() { find(); }, allowStreets() { S.avoid = false; find(); },
+  tune() { S.route.editing = true; DO.chair('custom'); },
   editRoute() { S.route.editing = true; draw(); }, fold() { S.route.editing = false; draw(); M.fitRoute(); },
   pickEnd(k) { choose(k, k === 'from' ? 'Start' : 'Destination', p => { forgetSent(); S.route[k] = p; find(); }, { onMap: true }); },
   swap() { const R = S.route; forgetSent(); [R.from, R.to] = [R.to, R.from]; find(); },
@@ -921,7 +945,7 @@ const DO = {
   nearHit(i) { const p = S.route.near[+i]; stopPlay(true); M.showMark(p, nearSays(p), NEAR[p.kind][0]); draw();
     const b = S.route.to; M.fit([Math.min(p.lon, b.lon), Math.min(p.lat, b.lat), Math.max(p.lon, b.lon), Math.max(p.lat, b.lat)], { more: 78, duration: 700 }); },     // the destination too, so it is clear where the place is from there
   share() {
-    const R = S.route, text = LF('Wheelchair route, %@, about %ld min', distance(R.r.meters), minutes(R.r)) + (named(R.from) && named(R.to) ? ': ' + LF('%@ to %@', R.from.name, R.to.name) : '');
+    const R = S.route, text = (minutes(R.r) < 120 ? LF('Wheelchair route, %@, about %ld min', distance(R.r.meters), minutes(R.r)) : LF('Wheelchair route, %@, about %@ hr', distance(R.r.meters), hours(minutes(R.r)))) + (named(R.from) && named(R.to) ? ': ' + LF('%@ to %@', R.from.name, R.to.name) : '');
     return DO.send(text, tripLink(R), 'Share this route');
   },
   /** While guiding: the spot where the person is now, for family or a friend. A fresh fix if one comes within three seconds, or else the last one with its own time. */

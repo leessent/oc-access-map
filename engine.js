@@ -831,12 +831,19 @@ function roomFor(a, b, meters) {
   return [x - w, y - h, x + w, y + h];
 }
 /** The groups a route between two places may need: every group within 1.5 km of the box around them. */
-function groupsBetween(a, b) {
+function groupsBetween(a, b, wide) {
   const x1 = px(a.lon), y1 = py(a.lat), x2 = px(b.lon), y2 = py(b.lat), pad = perMeterAt((a.lat + b.lat) / 2) * 1500;
   if (!covers(a.lat, a.lon) || !covers(b.lat, b.lon)) return [];
   const box = [Math.min(x1, x2) - pad, Math.min(y1, y2) - pad, Math.max(x1, x2) + pad, Math.max(y1, y2) + pad];
-  return GROUPS.filter(g => touches(g.box, box)).map(g => g.id).sort((p, q) => p - q);
+  let list = GROUPS.filter(g => touches(g.box, box)), along = false;
+  if (list.length > 16) {                      // a long trip: only the areas along the straight line, or it takes too much memory
+    const r = wide ? 3 * pad : pad, n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (pad / 6)), at = Array.from({ length: n + 1 }, (_, k) => [x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n]);
+    list = list.filter(g => at.some(([x, y]) => touches(g.box, [x - r, y - r, x + r, y + r]))); along = true;
+  }
+  return Object.assign(list.map(g => g.id).sort((p, q) => p - q), { along });
 }
+/** Straight lines in meters: a longer trip is asked about first; an even longer one is not planned. The app has the same (RouteModel.swift). */
+const LONG = 10 * 1609.344, LONGEST = 20 * 1609.344;
 /** The steep stretches (5% and up) of a route, each at its steepest spot: [lon, lat, slope along the way]. A short easier
     part does not end a stretch, and a stretch under 8 m counts only if it holds the steepest spot of the whole route. */
 function grades(r) {
@@ -862,16 +869,17 @@ function grades(r) {
 }
 /** {route} or {problem}. `extra`: percent the limits are raised by on this trip; the person's own ones still say what is over.
     `atMost`: only a route within the limits will do, and only one of so many meters. `exact`: join the nearest path, whatever house is there (for tests). */
-async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exact }) {
+async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exact, anyway, wide }) {
   await ready;
   if (!covers(from.lat, from.lon)) return { problem: 'startOutside' };
   if (!covers(to.lat, to.lon)) return { problem: 'endOutside' };
-  const ids = groupsBetween(from, to);
+  const ids = groupsBetween(from, to, wide);
   if (!ids.length) return { problem: 'outside' };
-  if (ids.length > 16) return { problem: 'far' };
+  const apart = distance(from.lat, from.lon, to.lat, to.lon);
+  if (apart > LONGEST || apart > LONG && !anyway) return { problem: apart > LONGEST ? 'far' : 'long', apart };
   // first the squares close to the two places; more of them only if a better way might lead through there
   const ends = both(around(from, 450), around(to, 450)), o = { maxUp: raised(up, extra) / 100, maxDown: raised(down, extra) / 100, avoidStreets, only: !!atMost, exact, own: { up: up / 100, down: down / 100 } };
-  let g, r, box = both(ends, roomFor(from, to, atMost ? atMost + 900 : 1.5 * distance(from.lat, from.lon, to.lat, to.lon) + 600));
+  let g, r, box = ids.along ? null : both(ends, roomFor(from, to, atMost ? atMost + 900 : 1.5 * distance(from.lat, from.lon, to.lat, to.lon) + 600));
   for (let turn = 1; ; turn++) {
     g = await graphOf(box, ids);
     const s = exact ? g.snap(from.lat, from.lon) : await join(g, from), t = exact ? g.snap(to.lat, to.lon) : await join(g, to);
@@ -879,8 +887,9 @@ async function route({ from, to, up, down, avoidStreets, extra = 0, atMost, exac
     if (t < 0) return { problem: 'endNoPath' };
     if (s === t) return { problem: 'same' };
     r = g.route(s, t, { ...o, last: turn > 2 && !exact });
+    if (ids.along && !wide && !atMost && (!r || r.kind === 'gentlest')) return route({ from, to, up, down, avoidStreets, extra, exact, anyway, wide: true });      // more room to look for one
     if (!r) return { problem: 'none' };
-    if (!r.more) break;
+    if (!r.more || !box) break;
     const [x0, y0, x1, y1] = g.box;
     box = turn > 2 ? null : r.more < Infinity ? both(ends, roomFor({ lat: g.lat(s), lon: g.lon(s) }, { lat: g.lat(t), lon: g.lon(t) }, r.more + 5)) : turn < 2 ? [x0 - SIDE / 2, y0 - SIDE / 2, x1 + SIDE / 2, y1 + SIDE / 2] : exact ? null : [x0 - 1.5 * SIDE, y0 - 1.5 * SIDE, x1 + 1.5 * SIDE, y1 + 1.5 * SIDE];
   }
@@ -902,7 +911,7 @@ async function shorter({ from, to, up, down, avoidStreets, meters }) {
     if (raised(up, extra) === raised(up, extra - 1) && raised(down, extra) === raised(down, extra - 1)) break;
     await new Promise(go => setTimeout(go));      // let other questions in; a new trip makes this one pointless
     if (trips !== mine) break;
-    const { route: r } = await route({ from, to, up, down, avoidStreets, extra, atMost: meters * 2 / 3 });
+    const { route: r } = await route({ from, to, up, down, avoidStreets, extra, atMost: meters * 2 / 3, anyway: true });
     if (r && r.kind === 'shorter' && r.meters <= meters * 2 / 3 && meters - r.meters >= 400) return { route: r, extra };
   }
   return {};
