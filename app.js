@@ -669,6 +669,7 @@ function hold(e) {
 
 /* ---------- guidance ---------- */
 const nav = {
+  lands: 0,
   start() {
     const R = S.route, r = R.r; stopPlay(); R.only = false; R.scrub = null; M.showDot(null); S.card = null; M.showMark(null);
     S.nav = { to: R.to.name, home: R.from, voice: keep.get('iam-voice') !== '0', north: keep.get('iam-north') === '1', follow: true, arrived: false };
@@ -743,7 +744,9 @@ const nav = {
   look(jump) {
     const N = S.nav; if (!N || !N.follow) return;
     const p = N.at ? [N.at.lon, N.at.lat] : N.r.line[0];
-    M.go(p[0], p[1], { zoom: jump ? 17 : undefined, bearing: N.north ? 0 : N.heading, duration: jump ? 900 : 800 });
+    const now = performance.now(); if (jump) this.lands = now + 900;
+    const rest = this.lands - now;                                          // a fix during the zoom in must not stop it halfway
+    M.go(p[0], p[1], { zoom: rest > 0 ? 17 : undefined, bearing: N.north ? 0 : N.heading, duration: rest > 0 ? Math.max(rest, 250) : 800 });
   },
   say(t) {
     if (S.nav && t && navigator.vibrate) navigator.vibrate(120);           // a tap in the hand too, for those who do not hear it (Android)
@@ -757,7 +760,7 @@ VIEWS.nav = p => {
   p.innerHTML = '<div class="nav"><div class="row" style="align-items:flex-start;gap:12px"><span class="turn"' + (N.lost ? ' style="color:var(--caution)"' : '') + '>' + (N.lost ? icon('warn') : N.icon === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="34" height="33" ') : icon(N.icon)) + '</span><div class="grow" role="status">' + (N.lost ? '<p class="say">' + esc(L('You are off the route')) + '</p>' : (N.dist ? '<p class="dist">' + esc(N.dist) + '</p>' : '') + '<p class="say">' + esc(N.text) + '</p>') + '</div>' +
     '<button data-do="voice" aria-label="' + esc(L(N.voice ? 'Turn voice off' : 'Turn voice on')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon(N.voice ? 'speak' : 'mute') + '</button></div>' + (N.warn && !N.lost ? '<p class="alert">' + icon('warn') + '<span>' + esc(N.warn) + '</span></p>' : '') +
     (N.trouble ? '<p class="small warn">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</p>' : N.waiting && !N.arrived ? '<p class="small quiet">' + esc(L('Waiting for your location...')) + '</p>' : '') +
-    '<div class="row"><span class="left">' + (N.arrived ? '' : esc(N.left)) + '</span>' + (N.lost ? '<button class="btn main m" data-do="reroute">' + esc(L('New route from here')) + '</button>' : N.arrived ? '<button class="btn m" data-do="goBack">' + esc(L('Way back')) + '</button>' : '') + '<button class="btn m" data-do="north" aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '">' + icon(N.north ? 'north' : 'compass') + '</button><button class="btn m" data-do="follow" aria-label="' + esc(L('Follow my location')) + '">' + solid('here') + '</button><button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div>' +
+    (N.lost ? '<button class="btn main m" data-do="reroute">' + esc(L('New route from here')) + '</button>' : '') + '<div class="row foot">' + (N.arrived || N.lost ? '' : '<span class="left">' + esc(N.left) + '</span>') + '<div class="row">' + (N.arrived ? '<button class="btn m" data-do="goBack">' + esc(L('Way back')) + '</button>' : '') + '<button class="btn m" data-do="north" aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '">' + icon(N.north ? 'north' : 'compass') + '</button><button class="btn m" data-do="follow" aria-label="' + esc(L('Follow my location')) + '">' + solid('here') + '</button><button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div></div>' +
     (N.at ? '<button class="link send" data-do="sendSpot">' + icon('share') + esc(L('Send where I am')) + '</button>' : '') + '</div>';
 };
 
