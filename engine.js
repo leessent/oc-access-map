@@ -447,6 +447,7 @@ const THROUGH = [0, 25, 40, 200, 200];
    2 found from the sidewalks on both sides, 3 the same over a wide street with no signal, stop sign or marking on the map; and by its curbs (the next two bits): 0 a ramp is
    recorded or likely, 1 nothing known, 2 nothing known at a corner in an older area, where about 1 crossing in 4 lacks one, 3 a raised curb is recorded */
 const CROSSING_BY = [0, 5, 10, 60].flatMap(curb => [15, 8, 15, 60].map(note => note + curb));
+const SAME_SIDE = 60;                         // meters a way may count more that stays on its side of a street instead of going over and back
 const CROSSING_COST = 15, PRIVATE_FACTOR = 3, UNMARKED_COST = 25, CROSSING = 1, STREET = 4, LOT = 5;
 
 /** Node numbers by position (millionths of a degree), in open addressing: much faster than a Map at a million nodes. */
@@ -692,6 +693,75 @@ class Graph {
     for (let v = target; this.prevNode[v] !== -1;) { edges.push(this.prevEdge[v]); dirs.push(this.prevDir[v]); v = this.prevNode[v]; nodes.push(v); }
     return nodes.length < 2 ? null : { nodes: nodes.reverse(), edges: edges.reverse(), dirs: dirs.reverse() };
   }
+  /** A path that goes over a street and, within a kilometer, back to the same side: the way that stays on this side takes its place where that costs hardly more
+      (SAME_SIDE) and is not worse in any way: not much longer, not steeper, no more crossings, raised curbs, steep spots or meters on the street. */
+  sameSide(p, o) {
+    this.costs(o);
+    for (let at = 0; ;) { const c = this.overAndBack(p, at); if (!c) return p; const w = this.stayHere(p, c, o); if (w) p = w; at = c[0] + 1; }
+  }
+  /** The first crossing from node `at` of the path on that is taken back later: [start, end of it, start, end of the way back]. */
+  overAndBack(p, at) {
+    const n = p.edges.length, runs = [], way = new Float64Array(n + 1), kx = 111320 * Math.cos(this.lat(p.nodes[0]) * RAD), from = (i, j) => [(this.lon(p.nodes[j]) - this.lon(p.nodes[i])) * kx, (this.lat(p.nodes[j]) - this.lat(p.nodes[i])) * 111320];
+    for (let i = 0; i < n; i++) way[i + 1] = way[i] + this.length[p.edges[i]];
+    while (at > 0 && at < n && this.kind[p.edges[at]] === CROSSING && this.kind[p.edges[at - 1]] === CROSSING) at++;      // not from the middle of one
+    for (let i = at; i < n; i++) if (this.kind[p.edges[i]] === CROSSING) { let j = i; while (j + 1 < n && this.kind[p.edges[j + 1]] === CROSSING) j++; if (way[j + 1] - way[i] >= 5) runs.push([i, j + 1]); i = j; }
+    for (let x = 0; x < runs.length; x++) for (let y = x + 1; y < runs.length; y++) {
+      const [a0, a1] = runs[x], [b0, b1] = runs[y], between = way[b0] - way[a1];
+      if (between > 1000) break;
+      const [ax, ay] = from(a0, a1), [bx, by] = from(b0, b1), la = Math.sqrt(ax * ax + ay * ay), lb = Math.sqrt(bx * bx + by * by);
+      if (between < 8 || ax * bx + ay * by > -.77 * la * lb) continue;
+      const [nx, ny] = from(a0, b1);
+      if (Math.abs(nx * ax + ny * ay) / la <= Math.max(.5 * la + 4, .25 * Math.sqrt(nx * nx + ny * ny))) return [a0, a1, b0, b1];
+    }
+    return null;
+  }
+  /** What a person would mind about a stretch. */
+  burden(nodes, edges, dirs, o) {
+    const my = o.own || { up: o.maxUp, down: o.maxDown }, r = { meters: 0, crossings: 0, curbs: 0, bare: 0, spots: 0, street: 0, steep: 0, top: 0 }, kx = 111320 * Math.cos(this.lat(nodes[0]) * RAD);
+    let before = 255, raised = false, bare = false, way = null;
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i], k = this.kind[e], len = this.length[e], s = this.slope[e] * dirs[i], along = this.spot[e] * dirs[i];
+      if (k === CROSSING) {
+        const a = nodes[i], b = nodes[i + 1], x = (this.lon(b) - this.lon(a)) * kx, y = (this.lat(b) - this.lat(a)) * 111320, turned = before === CROSSING && len >= 3 && way && x * way[0] + y * way[1] < .5 * Math.sqrt((x * x + y * y) * (way[0] * way[0] + way[1] * way[1]));
+        if (before !== CROSSING || turned) { r.crossings++; raised = bare = false; way = null; }      // turned: the next street at the same corner
+        if (len >= 3) way = [x, y];
+        if (this.walk[e] >> 2 === 3 && !raised) { raised = true; r.curbs++; }
+        if ((this.walk[e] & 3) === NOTE.bare && !bare) { bare = true; r.bare++; }
+      }
+      before = k; r.meters += len; r.top = Math.max(r.top, Math.abs(s));
+      if (k === STREET || k === GAP || k >= TRAIL) r.street += len;
+      if (Math.abs(along) > (along > 0 ? my.up : my.down)) r.spots++;
+      if (s > my.up + 1e-9 || -s > my.down + 1e-9) r.steep += len;
+    }
+    return r;
+  }
+  stayHere(p, [a0, a1, b0, b1], o) {
+    const { off, adjV, adjE, adjD, c1, c2 } = this, s = p.nodes[a0], t = p.nodes[b1], shut = new Set(), ends = (a, b) => Math.min(a, b) * 8388608 + Math.max(a, b), price = (e, dir) => dir > 0 ? c1[e] : c2[e];
+    let most = SAME_SIDE;
+    for (let i = a0; i < b1; i++) { most += price(p.edges[i], p.dirs[i]); if (i < a1 || i >= b0) shut.add(ends(p.nodes[i], p.nodes[i + 1])); }
+    const cost = new Map([[s, 0]]), prev = new Map(), heap = new Heap();
+    heap.push(0, 0, s);
+    let found = false;
+    while (heap.n) {
+      heap.pop();
+      const u = heap.node, du = heap.key;
+      if (du > cost.get(u)) continue;
+      if (u === t) { found = true; break; }
+      for (let q = off[u]; q < off[u + 1]; q++) {
+        const e = adjE[q], dir = adjD[q], v = adjV[q], nd = du + price(e, dir);
+        if (!(nd <= most) || (cost.has(v) && nd >= cost.get(v)) || shut.has(ends(u, v))) continue;
+        cost.set(v, nd); prev.set(v, [u, e, dir]); heap.push(nd, 0, v);
+      }
+    }
+    if (!found) return null;
+    const w = { nodes: [t], edges: [], dirs: [] };
+    for (let v = t; v !== s;) { const [u, e, dir] = prev.get(v); w.nodes.push(u); w.edges.push(e); w.dirs.push(dir); v = u; }
+    for (const l of [w.nodes, w.edges, w.dirs]) l.reverse();
+    const old = this.burden(p.nodes.slice(a0, b1 + 1), p.edges.slice(a0, b1), p.dirs.slice(a0, b1), o), now = this.burden(w.nodes, w.edges, w.dirs, o);
+    if (now.meters > 1.15 * old.meters + 25 || now.top > Math.max(.05, old.top + .01) || now.steep > old.steep || now.street > old.street + 15 || this.overAndBack(w, 0)) return null;
+    for (const k of ['crossings', 'curbs', 'bare', 'spots']) if (now[k] > old[k]) return null;
+    return { nodes: [...p.nodes.slice(0, a0), ...w.nodes, ...p.nodes.slice(b1 + 1)], edges: [...p.edges.slice(0, a0), ...w.edges, ...p.edges.slice(b1)], dirs: [...p.dirs.slice(0, a0), ...w.dirs, ...p.dirs.slice(b1)] };
+  }
   line(nodes) { return nodes.map(n => [this.ilo[n] / 1e6, this.ila[n] / 1e6]); }
 
   result(p, kind, o) {
@@ -741,7 +811,7 @@ class Graph {
     if (!p) return o.exact && bestCost + 300 > this.wayRound(from, to) ? { more: bestCost + 300 } : null;
     const first = p.nodes[0], last = p.nodes[p.nodes.length - 1];
     if (first === from && last === to) return null;
-    const r = this.sure(this.result(p, 'nearby', o), bestCost + 300, from, to, o);
+    const r = this.sure(this.result(this.sameSide(p, o), 'nearby', o), bestCost + 300, from, to, o);
     if (r.more) return r;
     let sure = true;
     const gap = (a, b) => { this.search([[a, 0]], b, LOOSE); const g = this.path(b); if (this.cost[b] > this.wayRound(a, b)) sure = false; if (g) r.gaps.push(this.line(g.nodes)); };
@@ -771,7 +841,7 @@ class Graph {
     if (!shut) {
       this.search([[from, 0]], to, o);
       p = this.path(to);
-      if (p) return this.sure(this.result(p, 'within', o), this.cost[to], from, to, o);
+      if (p) return this.sure(this.result(this.sameSide(p, o), 'within', o), this.cost[to], from, to, o);
     }
     if (o.only) return null;
     if (!shut && !this.stays()) { this.search([[to, 0]], -1, o, true); if (!this.stays()) return { more: Infinity }; }
@@ -780,7 +850,7 @@ class Graph {
     this.search([[from, 0]], to, { ...o, over: true });
     p = this.path(to);
     if (!p) return this.box ? { more: Infinity } : null;
-    return this.sure(this.result(p, 'gentlest', o), this.cost[to], from, to, o);
+    return this.sure(this.result(this.sameSide(p, { ...o, over: true }), 'gentlest', o), this.cost[to], from, to, o);
   }
   /** The route, unless a better one could lead through squares this graph does not have. Nobody wants one that leads much farther away, so to look for ways
       half as long again and 3 km more will do (`exact`: for all that could cost less). */
