@@ -159,7 +159,7 @@ const GAP = 9, TRAIL = 10, GOLF = 11;          // kinds: a street beside a mappe
 const NOTE = { recorded: 1, likely: 2, bare: 3 }, SIDEWALK = { unknown: 0, recorded: 1, likely: 2, none: 3 }, THIN = 12;      // THIN: only for drawing, a street where no sidewalk was seen
 /* a gate or another barrier on the way: a stile, a turnstile or one recorded as no way for wheelchairs; one marked private; a gate or a chain nobody says more about. How many meters a route goes round to avoid it */
 const GATE = { none: 1, locked: 2, closed: 3 }, GATE_COST = [0, 0, 1000, 80];
-/* where the slope of a piece comes from: 0 to 4 the laser surveys (SOURCE in app.js), 5 nowhere yet: the street is newer than the survey. Its slope is 0 in the data;
+/* where the slope of a piece comes from: 0 to 4 and 6 the laser surveys (SOURCE in app.js), 7 the street beside an added sidewalk, 5 nowhere yet: the street is newer than the survey. Its slope is 0 in the data;
    it is drawn gray (BLANK, only for drawing), and a route takes it as if it were half as long again, for nobody knows how steep it is. */
 const UNMEASURED = 5, BLANK = 13, BLANK_FACTOR = 1.5;
 class Group {
@@ -708,7 +708,7 @@ class Graph {
       r.meters += len;
       if (k < n - 2) { const t = this.gate[p.nodes[k + 1]]; if (t === GATE.locked) r.locked++; else if (t === GATE.closed) r.gates++; if (t) r.gateAt.push([k + 1, t]); }
       if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len; else if (kd === GAP) r.beside += len; else if (kd === STREET) { if (this.walk[e] === SIDEWALK.none) r.noWalk += len; else if (this.walk[e] === SIDEWALK.unknown) r.unsure += len; }
-      if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] === UNMEASURED) { r.blank += len; r.blanks[k] = 1; } else if (this.src[e] <= 1 || this.src[e] === 4 || this.src[e] === 6) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
+      if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] === UNMEASURED) { r.blank += len; r.blanks[k] = 1; } else if (this.src[e] <= 1 || this.src[e] === 4 || this.src[e] >= 6) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
       r.up = Math.max(r.up, s); r.down = Math.max(r.down, -s);
       if (s > 0) r.climb += s * len;
       if (s > myUp + 1e-9 || -s > myDown + 1e-9) { r.steepMeters += len; r.steepest = Math.max(r.steepest, Math.abs(s)); }
@@ -812,7 +812,8 @@ class Graph {
 let graphNow = null;
 /** The graph of a box (in map points, grown to whole squares); without a box, of everything in these groups. */
 async function graphOf(box, ids) {
-  const want = new Set(), add = b => { for (let cx = Math.floor(b[0] / SIDE); cx <= Math.floor(b[2] / SIDE); cx++) for (let cy = Math.floor(b[1] / SIDE); cy <= Math.floor(b[3] / SIDE); cy++) want.add(cx * 65536 + cy); };
+  // a very dear detour asks for room far beyond the map (millions of squares): only squares where there is a map
+  const all = GROUPS.reduce((m, g) => both(m, g.box), GROUPS[0].box), want = new Set(), add = b => { for (let cx = Math.floor(Math.max(b[0], all[0]) / SIDE); cx <= Math.floor(Math.min(b[2], all[2]) / SIDE); cx++) for (let cy = Math.floor(Math.max(b[1], all[1]) / SIDE); cy <= Math.floor(Math.min(b[3], all[3]) / SIDE); cy++) want.add(cx * 65536 + cy); };
   if (box) { add(box); box = [Math.floor(box[0] / SIDE) * SIDE, Math.floor(box[1] / SIDE) * SIDE, Math.floor(box[2] / SIDE + 1) * SIDE, Math.floor(box[3] / SIDE + 1) * SIDE]; }
   else for (const g of GROUPS) if (ids.includes(g.id)) add(g.box);
   const now = graphNow, key = box ? '' : ids.join('-');
