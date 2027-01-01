@@ -164,12 +164,18 @@ VIEWS.home = p => {
     '<div class="mine">' + tabs() + scale() + '</div>' +
     (installer && !wide() && innerHeight >= 700 && keep.get('iam-noinstall') !== '1' ? '<div class="install"><img src="icon-192.png' + (V && '?v=' + V) + '" alt="" width="38" height="38"><b>' + esc(L('Put the map on your home screen')) + '</b><button class="btn s main" data-do="install">' + esc(L('Install')) + '</button><button class="x" data-do="noInstall" aria-label="' + esc(L('Close')) + '">' + icon('x') + '</button></div>' : '');
 };
-/** The round sign beside the name: a wheelchair going up a slope in the map's colors. */
-const mark = () => '<svg class="mark" viewBox="0 0 76 76" aria-hidden="true"><defs><linearGradient id="mk"><stop offset=".1" stop-color="#2ba84a"/><stop offset=".55" stop-color="#e3b62c"/><stop offset=".95" stop-color="#e2562b"/></linearGradient><clipPath id="mc"><circle cx="38" cy="38" r="38"/></clipPath></defs><g clip-path="url(#mc)"><rect width="76" height="76" fill="' + NAVY + '"/><path d="M-2 66Q38 64 78 50" fill="none" stroke="url(#mk)" stroke-width="5"/><g transform="translate(37 59.5) rotate(-9) scale(.375) translate(-60 -116)"><path d="' + rings('manualRings') + '" fill="#fff" fill-rule="evenodd"/></g></g></svg>';
+/** The round sign beside the name: the app's icon, a pin on a slope. */
+const mark = () => '<img class="mark" src="icon.png' + (V && '?v=' + V) + '" alt="" width="38" height="38">';
 /** What the map's colors mean: from level to the person's own limit, then what is over it. */
 function scale() {
-  const ramp = new RAMP.Ramp(S.up / 100), stops = Array.from({ length: 11 }, (_, i) => ramp.color(i / 10 * S.up / 100) + ' ' + i * 10 + '%').join(',');
-  return '<div class="scale"><div class="grow"><div class="bar" aria-hidden="true"><i style="background:linear-gradient(90deg,' + stops + ')"></i><i class="over"></i></div><div class="ends2" aria-hidden="true"><span>' + esc(L('Level')) + '</span><span>' + esc(LF('max %@', '\u2191' + limit(S.up) + ' \u2193' + limit(S.down))) + '</span></div><p class="sr">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p></div></div>';
+  const W = 340, H = 42, FOOT = 38, x1 = W * .84 - 3, y = x => FOOT - 4 - 21 * (x / W) ** 1.7;                 // a gentle slope in the map's colors, with the person's chair on it
+  const way = (a, b) => 'M' + Array.from({ length: 31 }, (_, i) => { const x = a + (b - a) * i / 30; return x.toFixed(1) + ' ' + y(x).toFixed(1); }).join('L');
+  const ramp = new RAMP.Ramp(S.up / 100), stops = Array.from({ length: 11 }, (_, i) => '<stop offset="' + i * 10 + '%" stop-color="' + ramp.color(i / 10 * S.up / 100) + '"/>').join('');
+  const at = W * .4, lean = Math.atan2(y(at + 2) - y(at - 2), 4) * 180 / Math.PI;
+  const hill = '<svg class="hill" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><defs><linearGradient id="hill-c" gradientUnits="userSpaceOnUse" x1="0" x2="' + x1 + '" y1="0" y2="0">' + stops + '</linearGradient><linearGradient id="hill-s" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1f4a78" stop-opacity=".1"/><stop offset="1" stop-color="#1f4a78" stop-opacity=".02"/></linearGradient></defs>' +
+    '<path d="' + way(0, W) + 'L' + W + ' ' + FOOT + 'L0 ' + FOOT + 'Z" fill="url(#hill-s)"/><path d="' + way(3, x1) + '" fill="none" stroke="url(#hill-c)" stroke-width="6" stroke-linecap="round"/><path d="' + way(x1 + 6, W) + '" fill="none" stroke="' + RAMP.OVER + '" stroke-width="6" stroke-dasharray="7 4"/>' +
+    '<g transform="translate(' + at + ' ' + (y(at) - 2.6).toFixed(1) + ') rotate(' + lean.toFixed(1) + ')">' + chair(S.chair === 'power').replace('<svg ', '<svg x="-15.5" y="-29.4" width="31" height="30" ') + '</g></svg>';
+  return '<div class="scale"><div class="grow">' + hill + '<div class="ends2" aria-hidden="true"><span>' + esc(L('Level')) + '</span><span>' + esc(LF('max %@', '\u2191' + limit(S.up) + ' \u2193' + limit(S.down))) + '</span></div><p class="sr">' + esc(LF('Limits: %@ uphill, %@ downhill', limit(S.up), limit(S.down))) + '</p></div></div>';
 }
 
 /* ---------- where to? ---------- */
@@ -858,7 +864,7 @@ addEventListener('appinstalled', () => { installer = null; if (view() === 'home'
 async function keepOffline() {
   if (!OFFLINE) return;
   await navigator.serviceWorker.register('sw.js');
-  const r = await navigator.serviceWorker.ready, data = ['areas.json', 'ov1.bin', 'outlines.json', 'names.ocp', 't/have.json', 's/have.json'].map(f => 'd/' + f);
+  const r = await navigator.serviceWorker.ready, data = ['areas.json', 'ov1.bin', 'sea.png', 'sea.json', 'outlines.json', 'names.ocp', 't/have.json', 's/have.json'].map(f => 'd/' + f);
   r.active.postMessage({ up: V, keep: keep.get('iam-whole') || '', files: ['icon.png', 'app.css', 'maplibre-gl.js', 'ramp.js', 'chair.js', 'map.js', 'app.js', 'engine.js', ...(LANG === 'en' ? [] : ['words/' + LANG + '.json']), ...data].map(f => f + '?v=' + V) });
   const saved = keep.get('iam-whole'), net = navigator.connection || {};
   if (saved && saved !== V && !net.saveData && net.type !== 'cellular') saveWhole();          // a newer map: only what has changed is loaded

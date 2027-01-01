@@ -48,6 +48,8 @@ const baseLayers = () => [
     paint: { 'fill-color': ['match', ['get', 'c'], ...Object.entries(LAND).flatMap(([c, v]) => [+c, v]), '#f1efe9'], 'fill-antialias': false } },
   { id: 'lots', type: 'fill', source: 'base', 'source-layer': 'land', minzoom: 14, filter: ['==', ['get', 'c'], 1], paint: { 'fill-color': LAND[1] } },
   { id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-color': '#bfe4f6' } },
+  { id: 'deep', type: 'raster', source: 'deep', maxzoom: 11.5, paint: { 'raster-fade-duration': 0, 'raster-opacity': zoomed(10, 1, 11.5, 0) } },        // from far away: the sea gets deeper, with pale lines along the coast
+  { id: 'shore', type: 'line', source: 'shore', maxzoom: 11.5, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 1.3, 'line-opacity': zoomed(10, ['match', ['get', 'k'], 0, .6, 1, .4, .25], 11.5, 0) } },
   { id: 'piers', type: 'fill', source: 'base', 'source-layer': 'land', filter: ['==', ['get', 'c'], 9], paint: { 'fill-color': LAND[9] } },
   { id: 'streams', type: 'line', source: 'base', 'source-layer': 'stream', minzoom: 12, paint: { 'line-color': '#bfe4f6', 'line-width': grow(12, .6, 16, 3, 19, 8) } },
   { id: 'houses', type: 'fill', source: 'base', 'source-layer': 'bld', minzoom: 14, paint: { 'fill-color': '#ebe9e4', 'fill-outline-color': '#e0ddd6', 'fill-opacity': zoomed(14, 0, 14.6, 1) } },
@@ -158,6 +160,7 @@ const feature = (type, coordinates, properties) => ({ type: 'Feature', propertie
 const all = features => ({ type: 'FeatureCollection', features });
 const COUNTY = [-118.1157, 33.3859, -117.5523, 33.9488];
 const OV = [[COUNTY[0], COUNTY[3]], [COUNTY[2], COUNTY[3]], [COUNTY[2], COUNTY[1]], [COUNTY[0], COUNTY[1]]];
+const SEA = [[-118.7497, 34.35], [-116.9513, 34.35], [-116.9513, 32.95], [-118.7497, 32.95]];     // where d/sea.png lies
 const EMPTY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -187,6 +190,8 @@ class AccessMap {
       base: { type: 'vector', tiles: ['oc://base/{z}/{x}/{y}'], minzoom: 8, maxzoom: 14 },
       far: { type: 'vector', tiles: ['oc://far/{z}/{x}/{y}'], minzoom: 11, maxzoom: 12, bounds: COUNTY },
       slope: { type: 'vector', tiles: [this.slopeURL()], minzoom: 13, maxzoom: 15, bounds: COUNTY },
+      deep: { type: 'image', url: D + 'sea.png' + (V ? '?v=' + V : ''), coordinates: SEA },
+      shore: { type: 'geojson', data: D + 'sea.json' + (V ? '?v=' + V : '') },
       ov: { type: 'image', url: EMPTY_PNG, coordinates: OV },
       reach: j, route: { ...j, tolerance: .2 }, grade: j, ends: j, mark: j, dot: j, me: j
     };
