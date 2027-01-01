@@ -25,6 +25,7 @@ const wantedLanguage = () => keep.get('iam-lang') || 'en';
 
 /* ---------- icons ---------- */
 const PATHS = {
+  layers: '<path d="M12 3.2 21 8l-9 4.8L3 8zM3.6 12.2 12 16.7l8.4-4.5M3.6 16.2 12 20.7l8.4-4.5"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.3 15.3 20.5 20.5"/>', right: '<path d="M4.5 12h15M13 5.5l6.5 6.5-6.5 6.5"/>', house: '<path d="M3.5 11.6 12 4l8.5 7.6M6 9.6V20h4.3v-5.6h3.4V20H18V9.6"/>',
   work: '<rect x="3.5" y="7.6" width="17" height="12" rx="2.2"/><path d="M8.6 7.6V5.7A1.7 1.7 0 0 1 10.3 4h3.4a1.7 1.7 0 0 1 1.7 1.7v1.9M3.5 12.8h17M12 12v2"/>', star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   school: '<path d="M2.5 9.2 12 4.6l9.5 4.6-9.5 4.6zM6.4 11.3v5c3 2.5 8.2 2.5 11.2 0v-5M21.5 9.2v5.6"/>', plus: '<path d="M12 4.8v14.4M4.8 12h14.4"/>', minus: '<path d="M4.8 12h14.4"/>', map: '<path d="M9 4.4 3.5 6.8v13L9 17.4l6 2.4 5.5-2.4v-13L15 6.8zM9 4.4v13M15 6.8v13"/>',
@@ -118,6 +119,7 @@ function draw() {
     : '<button class="pill brand" data-do="goHome" title="' + esc(L('Back to the first screen')) + '">' + mark() + '<span class="words"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></span><span class="sr">. ' + esc(L('Back to the first screen')) + '</span></button><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
   const more = v === 'home', me = v !== 'reach' && v !== 'nav';
   $('tools').innerHTML = (more ? '<div class="zoom"><button data-do="areas" aria-label="' + esc(L('Areas')) + '">' + icon('map') + '</button><button data-do="myspot" aria-label="' + esc(L('My location')) + '">' + icon('here') + '</button></div>' : '') +
+    '<button class="round' + (S.photo ? ' on' : '') + '" data-do="photo" aria-pressed="' + !!S.photo + '" title="' + esc(L('Satellite photo')) + '" aria-label="' + esc(L('Satellite photo')) + '">' + icon('layers') + '</button>' +
     '<div class="zoom z"><button data-do="zoom" data-v="1" aria-label="' + esc(L('Zoom in')) + '">' + icon('plus') + '</button><button data-do="zoom" data-v="-1" aria-label="' + esc(L('Zoom out')) + '">' + icon('minus') + '</button></div>';
   $('ranges').hidden = !(v === 'reach' && !S.reach.pick);
   if (v === 'reach') $('ranges').innerHTML = [.5, 1, 2].map(m => '<button data-do="miles" data-v="' + m + '" aria-pressed="' + (S.reach.miles === m) + '">' + esc(LF('%@ mi', m === .5 ? '½' : m)) + '</button>').join('');
@@ -950,6 +952,11 @@ function toast(t) { const b = $('toast'); b.textContent = t; b.hidden = false; c
 
 /* ---------- what the buttons do ---------- */
 const DO = {
+  photo() {                                     // for this visit only: the drawn map is the one that opens, and photos use data
+    if (!M) return;
+    if (!S.photo && navigator.onLine === false) { toast(L('Satellite photos need an internet connection.')); return; }
+    S.photo = !S.photo; photoTold = false; M.setPhoto(S.photo); words(); draw();
+  },
   about, zoom: v => M.zoomBy(+v), saveWhole,
   async install() { const e = installer; if (!e) return; installer = null; if ($('sheet').open) $('sheet').close(); e.prompt(); await Promise.resolve(e.userChoice).catch(() => {}); if (view() === 'home') draw(); },
   noInstall() { keep.set('iam-noinstall', '1'); draw(); },
@@ -1061,7 +1068,9 @@ document.addEventListener('click', e => {
   DO[b.dataset.do](b.dataset.v, b);
 });
 document.addEventListener('change', e => { if (e.target.id === 'avoid') { S.avoid = e.target.checked; find(); } });
-function words() { $('credit').innerHTML = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' + (wide() ? ' · ' + esc(L('Slopes')) + ' USGS lidar' : ''); }
+let photoTold = false;
+const noPhoto = () => { if (!photoTold) { photoTold = true; toast(L(navigator.onLine === false ? 'Satellite photos need an internet connection.' : 'Some satellite photos could not be loaded.')); } };      // the drawn map shows through
+function words() { $('credit').innerHTML = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' + (wide() ? ' · ' + esc(L('Slopes')) + ' USGS lidar' : '') + (S.photo ? ' · ' + esc(L('Photos')) + ' USDA, USGS' : ''); }
 
 /* ---------- start ---------- */
 (async () => {
@@ -1075,7 +1084,7 @@ function words() { $('credit').innerHTML = '© <a href="https://www.openstreetma
   let last = null; try { last = JSON.parse(keep.get('iam-spot') || 'null'); } catch (e) { last = null; }
   const pad = $('panel').getBoundingClientRect(), room = wide() ? { top: 24, right: 70, bottom: 30, left: pad.right + 20 } : { top: 70, right: 12, bottom: Math.min(innerHeight * .5, innerHeight - pad.top + 30), left: 12 };
   try {
-    M = new AccessMap($('map'), { limit: S.up / 100, tap: e => tapped(e).catch(err => { console.warn(err); toast(L('The map data could not be loaded. Check your connection and try again.')); }), hold, drag() { if (S.nav) S.nav.follow = false; $('menu').hidden = true; }, moved() { const c = M.middle(); keep.set('iam-spot', JSON.stringify([+c.lng.toFixed(5), +c.lat.toFixed(5), +M.map.getZoom().toFixed(2)])); }, fitPad: room });
+    M = new AccessMap($('map'), { limit: S.up / 100, tap: e => tapped(e).catch(err => { console.warn(err); toast(L('The map data could not be loaded. Check your connection and try again.')); }), hold, drag() { if (S.nav) S.nav.follow = false; $('menu').hidden = true; }, moved() { const c = M.middle(); keep.set('iam-spot', JSON.stringify([+c.lng.toFixed(5), +c.lat.toFixed(5), +M.map.getZoom().toFixed(2)])); }, fitPad: room, noPhoto });
   } catch (e) { console.warn(e); location.replace('classic.html' + location.hash); return; }
   measure();
   drawer.ready.then(j => { AREAS = j.areas.map(a => ({ ...a, city: CITY[a.kind] || 'Orange County' })).sort((a, b) => a.name.localeCompare(b.name)); jump(last); }).catch(() => toast(L('The map data could not be loaded. Check your connection and try again.')));

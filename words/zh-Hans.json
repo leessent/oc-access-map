@@ -1,4 +1,8 @@
 {
+"Satellite photo":"卫星照片",
+"Photos":"照片",
+"Satellite photos need an internet connection.":"卫星照片需要连接互联网。",
+"Some satellite photos could not be loaded.":"部分卫星照片无法加载。",
 " along %@":"%@ ",
 "\"Likely\" means that nobody has confirmed it.":"“很可能”表示尚无人确认。",
 "%@ (no signal or crosswalk on the map)":"%@（地图上没有信号灯或人行横道）",

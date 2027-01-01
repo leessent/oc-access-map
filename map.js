@@ -62,6 +62,20 @@ const baseLayers = () => [
     paint: { 'line-color': c === 0 ? zoomed(9, '#c3cad4', 13, '#dde2e8') : c < 3 ? zoomed(10, '#d9d6cf', 12.5, '#ffffff') : '#ffffff', 'line-width': roadWidth(k) } })),
   { id: 'rail', type: 'line', source: 'base', 'source-layer': 'line', minzoom: 11, filter: ['==', ['get', 'k'], 'rail'], paint: { 'line-color': '#c9ccd2', 'line-width': grow(11, .6, 16, 2), 'line-dasharray': [6, 2] } }
 ];
+/* Air photos in place of the drawn base map, only when asked for: public photos from the USGS, loaded as the map moves, nothing of them in
+   the map's own files. Far out the ready-made tiles of the USGS, close up our own of the newest photos (USDA NAIP), in a repository of their own. The drawn map stays under them,
+   so where a photo is missing or there is no connection it shows through. */
+const USGS = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
+const PHOTOS = 'https://leessent.github.io/oc-access-map-photos/', NOTHING = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABeqhXUAAAAABJRU5ErkJggg==';      // one clear point
+let closeTiles = null;                          // which close-up tiles there are, none until they are published: {x: [first, last, first, last...]}
+maplibregl.addProtocol('photo', async (p, stop) => {
+  const [, z, x, y] = /^photo:\/\/(\d+)\/(\d+)\/(\d+)$/.exec(p.url), o = { signal: stop && stop.signal };
+  const have = await (closeTiles = closeTiles || fetch(D + 'photos.json' + (V ? '?v=' + V : '')).then(r => { if (!r.ok) throw new Error('photos ' + r.status); return r.json(); }).catch(e => { closeTiles = null; throw e; }));
+  if (!inRuns({ 16: have }, z, x, y)) return { data: Uint8Array.from(atob(NOTHING), c => c.charCodeAt(0)).buffer };
+  const r = await fetch(PHOTOS + z + '/' + x + '/' + y + '.webp', o); if (!r.ok) throw new Error('photo ' + r.status);
+  return { data: await r.arrayBuffer() };
+});
+const PHOTO = { text: '#ffffff', halo: 'rgba(16,26,38,.82)', veil: '#0f1a26', veilOpacity: .42 };
 const POI = { food: '#e8833a', shop: '#d39a1d', park: '#4e9a51', school: '#8a7a5c', health: '#d9566c', bank: '#6b7a8c', center: '#d39a1d', other: '#7c8a99' };
 const labelLayers = () => [
   { id: 'streetnames', type: 'symbol', source: 'base', 'source-layer': 'name', minzoom: 12.4,
@@ -175,7 +189,7 @@ class AccessMap {
       style: { version: 8, sources: this.sources(), layers: this.layers() }
     });
     this.map.touchZoomRotate.disableRotation(); this.map.keyboard.disableRotation();
-    this.map.on('error', e => { console.warn(e.error || e); });
+    this.map.on('error', e => { console.warn(e.error || e); if (this.photo && o.noPhoto && (e.sourceId === 'photo' || e.sourceId === 'close')) o.noPhoto(); });
     moving = () => this.map.isMoving();
     pictures(this.map);
     this.map.setPadding(this.pad);
@@ -188,6 +202,8 @@ class AccessMap {
     const j = { type: 'geojson', data: NONE };
     return {
       base: { type: 'vector', tiles: ['oc://base/{z}/{x}/{y}'], minzoom: 8, maxzoom: 14 },
+      photo: { type: 'raster', tiles: [USGS], tileSize: 256, maxzoom: 16 },
+      close: { type: 'raster', tiles: ['photo://{z}/{x}/{y}'], tileSize: 256, minzoom: 16, maxzoom: 16, bounds: COUNTY },
       far: { type: 'vector', tiles: ['oc://far/{z}/{x}/{y}'], minzoom: 11, maxzoom: 12, bounds: COUNTY },
       slope: { type: 'vector', tiles: [this.slopeURL()], minzoom: 13, maxzoom: 15, bounds: COUNTY },
       deep: { type: 'image', url: D + 'sea.png' + (V ? '?v=' + V : ''), coordinates: SEA },
@@ -202,8 +218,11 @@ class AccessMap {
     const icons = (id, source, layout) => ({ id, type: 'symbol', source, layout: Object.assign({ 'icon-image': ['get', 'i'], 'icon-allow-overlap': true, 'icon-ignore-placement': false }, layout) });
     return [
       ...baseLayers(),
+      { id: 'photo', type: 'raster', source: 'photo', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } },
+      { id: 'close', type: 'raster', source: 'close', minzoom: 15, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } },
       { id: 'overview', type: 'raster', source: 'ov', maxzoom: 11.5, paint: { 'raster-fade-duration': 0, 'raster-opacity': zoomed(10.95, .95, 11.5, 0) } },
       { id: 'far', type: 'line', source: 'far', 'source-layer': 'far', maxzoom: 13.7, layout: round, paint: { 'line-color': this.farColors(ramp), 'line-width': zoomed(11, .85, 12, 1.15, 13, 1.35), 'line-opacity': zoomed(13.3, 1, 13.7, 0) } },
+      line('under', ['any', ['<=', ['get', 'b'], 21], ['all', ['>=', ['get', 'b'], 24], ['<=', ['get', 'b'], 44]]], { 'line-color': '#fff', 'line-opacity': .9, 'line-width': zoomed(13, this.edge(1.9, 1.3), 15, this.edge(4, 2.8), 17.5, this.edge(8, 5)) }, { ...round, visibility: 'none' }),      // on a photo: a white edge
       line('none', ['==', ['get', 'b'], 22], { 'line-color': RAMP.NONE, 'line-width': width(.55) }),
       line('trail', ['==', ['get', 'b'], 23], { 'line-color': RAMP.TRAIL, 'line-width': width(.5), 'line-dasharray': [2.6, 2] }, { 'line-cap': 'butt' }),
       line('blank', ['==', ['get', 'b'], 45], { 'line-color': RAMP.BLANK, 'line-width': width(.8) }),       // slope not known yet
@@ -252,6 +271,18 @@ class AccessMap {
       this.map.setPaintProperty('far', 'line-color', this.farColors(ramp));
       this.map.getSource('slope').setTiles([this.slopeURL()]);
       this.paintOverview();
+    });
+  }
+  edge(wide, thin) { return ['case', ['>=', ['get', 'b'], 24], thin, wide]; }
+  /** The air photo in place of the drawn map, or back. Names turn white, and what steps back gets darker, not paler. */
+  setPhoto(on) {
+    if (on === !!this.photo) return;
+    this.photo = on;
+    this.ready.then(() => {
+      const m = this.map, was = this.drawnLook = this.drawnLook || {}, put = (id, k, v) => { const key = id + '|' + k; if (!(key in was)) was[key] = m.getPaintProperty(id, k); m.setPaintProperty(id, k, this.photo ? v : was[key]); };
+      for (const id of ['photo', 'close', 'under']) m.setLayoutProperty(id, 'visibility', this.photo ? 'visible' : 'none');
+      for (const { id } of labelLayers()) { put(id, 'text-color', PHOTO.text); put(id, 'text-halo-color', PHOTO.halo); }
+      for (const id of ['faded', 'veil']) { put(id, 'fill-color', PHOTO.veil); put(id, 'fill-opacity', PHOTO.veilOpacity); }
     });
   }
   /** Every city at once, from one picture that holds slopes, not colors, so it can be made for any limit. */

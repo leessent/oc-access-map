@@ -1,4 +1,8 @@
 {
+"Satellite photo":"Foto satelital",
+"Photos":"Fotos",
+"Satellite photos need an internet connection.":"Las fotos satelitales necesitan conexión a internet.",
+"Some satellite photos could not be loaded.":"No se pudieron cargar algunas fotos satelitales.",
 " along %@":" a lo largo de %@",
 "\"Likely\" means that nobody has confirmed it.":"\"Probable\" significa que nadie lo ha confirmado.",
 "%@ (no signal or crosswalk on the map)":"%@ (sin semáforo ni paso de peatones en el mapa)",

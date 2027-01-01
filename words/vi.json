@@ -1,4 +1,8 @@
 {
+"Satellite photo":"Ảnh vệ tinh",
+"Photos":"Ảnh",
+"Satellite photos need an internet connection.":"Ảnh vệ tinh cần có kết nối internet.",
+"Some satellite photos could not be loaded.":"Không tải được một số ảnh vệ tinh.",
 " along %@":" dọc theo %@",
 "\"Likely\" means that nobody has confirmed it.":"\"Nhiều khả năng\" nghĩa là chưa ai xác nhận.",
 "%@ (no signal or crosswalk on the map)":"%@ (không có đèn hay vạch qua đường trên bản đồ)",
