@@ -109,11 +109,11 @@ function draw() {
   if (!same) stopPlay();
   const held = same && document.activeElement && p.contains(document.activeElement) ? document.activeElement.dataset.do + '|' + (document.activeElement.dataset.v || '') : null;
   shown = v;
-  document.body.className = [v === 'home' ? 'at-home' : '', v === 'reach' ? 'in-reach' : '', v === 'pick' || v === 'reach' && S.reach.pick ? 'picking' : '', v === 'where' ? 'in-where' : '', v === 'where' && typingWhere() ? 'typing' : ''].join(' ').trim();
+  document.body.className = [v === 'home' ? 'at-home' : '', v === 'reach' ? 'in-reach' : '', v === 'pick' || v === 'reach' && S.reach.pick ? 'picking' : '', v === 'where' ? 'in-where' : '', v === 'where' && typingWhere() ? 'typing' : '', v === 'nav' ? 'guiding' : ''].join(' ').trim();
   VIEWS[v](p);
   if (same) p.scrollTop = top;
   if (held) { const [d, x] = held.split('|'), b = [...p.querySelectorAll('[data-do]')].find(q => q.dataset.do === d && (q.dataset.v || '') === x); if (b) b.focus({ preventScroll: true }); }
-  $('top').innerHTML = v === 'reach'
+  $('top').innerHTML = v === 'nav' && !beside() ? navHead() : v === 'reach'
     ? '<button class="pill back" data-do="closeReach">' + icon('prev') + esc(L('Where I can go')) + '</button>'
     : '<button class="pill brand" data-do="goHome" title="' + esc(L('Back to the first screen')) + '">' + mark() + '<span class="words"><b>OC Access Map</b><span>' + esc(L('Sidewalk slopes for wheelchairs')) + '</span></span><span class="sr">. ' + esc(L('Back to the first screen')) + '</span></button><button class="round" data-do="about" aria-label="' + esc(L('About this map')) + '">' + icon('info') + '</button>';
   const more = v === 'home', me = v !== 'reach' && v !== 'nav';
@@ -126,10 +126,10 @@ function draw() {
 }
 /** What the panel covers, so the map keeps things clear of it. */
 function measure() {
-  const p = $('panel'), r = p.getBoundingClientRect(), big = wide();
+  const p = $('panel'), r = p.getBoundingClientRect(), big = wide() || shown === 'nav' && beside();
   document.documentElement.style.setProperty('--ph', big ? '0px' : Math.max(0, innerHeight - r.top) + 'px');
   if (!M) return;
-  M.setPad(big ? { top: 16, right: 70, bottom: 30, left: r.right + 6 } : { top: 66, right: 0, bottom: Math.min(innerHeight * .7, Math.max(0, innerHeight - r.top) + 0), left: 0 });
+  M.setPad(big ? { top: 16, right: 70, bottom: 30, left: r.right + 6 } : { top: shown === 'nav' ? $('top').getBoundingClientRect().bottom : 66, right: 0, bottom: Math.min(innerHeight * .7, Math.max(0, innerHeight - r.top) + 0), left: 0 });
 }
 /** The back button of a phone or browser closes what is open instead of leaving the map. */
 let pushed = false, skip = false;
@@ -481,6 +481,58 @@ function stepWords(r, to) {
     return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || !!s.noStop || s.gate === 2 || s.cat === 4 || (s.cat === 2 && (s.walk === 3 || s.walk === 4)) };
   });
 }
+/** The steps as the list shows them: what goes on straight along one street is one row, the crossings on the way are small rows in it.
+    Each row's part of the route runs from `at` to `to`; a row without words is the street going on after a crossing. */
+function stepRows(r) {
+  const rows = [], n = r.at.length - 1; let big = null, like = '';
+  r.steps.forEach((s, i) => {
+    const w = r.words[i], to = i + 1 < r.steps.length ? r.steps[i + 1].at : n, row = { id: i, at: s.at, to, warn: w.warn };
+    if (s.arrive) { rows.push(Object.assign(row, { big: true, icon: 'flag', title: w.text, detail: '' })); return; }
+    if (s.cat === 1) {
+      const worst = Math.max(s.up, s.down), says = [];
+      if (s.noStop) says.push(L('No signal or crosswalk on the map'));
+      says.push(L(s.curb === 4 ? 'Raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'Curb ramp recorded' : s.curb >= 6 ? 'Curb ramp likely' : 'Curb not recorded'));
+      if (worst >= .05) says.push(LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst)));
+      if (s.gate) says.push(L(s.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed'));
+      rows.push(Object.assign(row, { title: s.name ? LF('Cross %@', s.name) : L('Cross the street'), detail: says.join(' · '), amber: row.warn || !s.curb })); return;
+    }
+    const plain = s.cat === 0 && s.kind === 0, me = [s.cat, s.name, s.kind, s.walk].join('|');
+    if (big && !s.turn && s.name && me === like) { Object.assign(big, { end: to, up: Math.max(big.up, s.up), down: Math.max(big.down, s.down), blank: big.blank + s.blank, gate: Math.max(big.gate, s.gate || 0), warn: big.warn || w.warn }); rows.push(Object.assign(row, { on: true, name: s.name })); return; }
+    like = me; big = Object.assign(row, { big: true, icon: w.icon, name: s.name, end: to, up: s.up, down: s.down, blank: s.blank, gate: s.gate || 0,
+      title: !plain || !s.name || s.first ? w.text : s.turn ? LF('%@ onto %@', L(TURN[s.turn][0]), s.name) : LF('Along %@', s.name) }); rows.push(big);
+  });
+  for (const b of rows) if (b.end) {
+    const m = r.at[b.end] - r.at[b.at], worst = Math.max(b.up, b.down); b.detail = distance(m);
+    if (worst >= .02) b.detail += ' · ' + LF(b.up >= b.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
+    if (b.blank >= 15 || b.blank > m / 2) b.detail += ' · ' + L(b.blank > m * .9 ? 'slope not known' : 'slope not known in places'); else if (worst < .02) b.detail += ' · ' + L('nearly level');
+    if (b.gate) b.detail += ' · ' + L(b.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed');
+  }
+  return rows;
+}
+/** A part of the route as a strip from top to bottom; each of its ten bits has the color of the steepest slope in it. */
+function strip(r, a, b) {
+  if (b <= a) return '';
+  const ramp = new RAMP.RouteRamp(S.up / 100, S.down / 100), A = r.at[a], len = Math.max(.1, r.at[b] - A), hard = s => Math.abs(s) / (s < 0 ? S.down : S.up), c = [];
+  for (let k = 0; k < 10; k++) {
+    const lo = A + len * k / 10, hi = lo + len / 10; let w = null, rough = false, none = true;
+    for (let j = a + 1; j <= b; j++) if (r.at[j] > lo && r.at[j - 1] < hi) { if (r.kinds[j - 1] >= 10) rough = true; if (!r.blanks[j - 1]) { none = false; if (w === null || hard(r.slope[j]) > hard(w)) w = r.slope[j]; } }
+    c.push((rough ? RAMP.ROUGH : none ? '#a9b2bc' : ramp.color(w || 0)) + ' ' + k * 10 + '% ' + (k + 1) * 10 + '%');
+  }
+  return '<i class="strip" style="background:linear-gradient(' + c.join(',') + ')"></i>';
+}
+function stepList() {
+  const r = S.route.r, N = S.nav && !S.nav.arrived ? S.nav : null, along = N ? N.along : -1, last = r.at[r.at.length - 1]; let name = '', h = '';
+  for (const b of stepRows(r)) {
+    const at = r.at[b.at], on = N && !(b.big && !b.end) && along >= at && along < r.at[b.to], past = N && at <= along ? ' past' : '', far = N ? (past ? '' : distance(at - along)) : at > 0 ? distance(at) : '';
+    if (b.big) name = b.name || '';
+    const s = strip(r, b.at, b.to);
+    if (b.on) h += on ? '' : '<div class="on' + past + '">' + s + '</div>';
+    else h += '<button class="' + (b.big ? 'big' : 'small') + past + '" data-do="step" data-v="' + b.id + '">' + s + (b.big ? '<span class="disc' + (b.warn ? ' warn' : '') + '">' + stepIcon(b.icon) + '</span>' : '<i class="spot' + (b.warn ? ' warn' : '') + '"></i>') +
+      '<span class="grow"><b>' + esc(b.title) + '</b>' + (b.detail ? '<small' + (b.warn || b.amber ? ' class="warn"' : '') + '>' + esc(b.detail) + '</small>' : '') + '</span>' + (far ? '<span class="far2">' + esc(far) + '</span>' : '') + '</button>';
+    if (on) h += '<div class="here" id="s-here">' + s + '<i class="me"></i><b>' + esc(L('You are here')) + (name ? ' · ' + esc(name) : '') + '</b></div>';
+  }
+  return '<div class="list"><div class="rail">' + h + '</div><p class="note">' + esc(L('"Likely" means that nobody has confirmed it.')) + ' ' + esc(L('Tap a step to see where it starts on the map. Street names come from the nearest named street, so check signs as you go.')) + '</p></div>';
+}
 const stepIcon = n => n === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="22" height="21" ') : icon(n);
 
 /* the height graph: where the climbs and the steep stretches are, never drawn more than 5 times steeper than the ground */
@@ -703,11 +755,13 @@ const nav = {
   },
   async awake() { try { this.lock = await navigator.wakeLock.request('screen'); } catch (e) { this.lock = null; } },
   load(r) {
-    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', warn: '', left: this.left(r), at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
+    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', then: this.then(r, 0), warn: '', left: this.left(r), along: 0, at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
   },
   replace(r) { this.load(r); this.say(L('New route found.')); draw(); this.look(true); },
   stop() { if (this.watch !== undefined) navigator.geolocation.clearWatch(this.watch); this.watch = undefined; if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (window.speechSynthesis) speechSynthesis.cancel(); S.nav = null; },
-  left: (r, along = 0) => (minutes(r, along) < 120 ? LF('%@ · about %ld min left', distance(Math.max(0, r.meters - along)), minutes(r, along)) : LF('%@ · about %@ hr left', distance(Math.max(0, r.meters - along)), hours(minutes(r, along)))),
+  /** What comes after step i, unless that is only the same street going on. */
+  then: (r, i) => { const b = stepRows(r).find(b => b.id > i && !b.on); return b ? { icon: b.icon || 'cross', text: b.title } : null; },
+  left: (r, along = 0) => ({ time: howLong(minutes(r, along)), way: LF('%@ left', distance(Math.max(0, r.meters - along))) }),
   bearing(a, b) { const dx = (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), dy = b[1] - a[1]; if (!dx && !dy) return null; const d = Math.atan2(dx, dy) * 180 / Math.PI; return d < 0 ? d + 360 : d; },
   ahead(r, i, t, m) { const n = r.line.length; if (i + 1 >= n) return r.line[n - 1]; const s = r.at[i] + t * (r.at[i + 1] - r.at[i]); let k = i + 1; while (k < n - 1 && r.at[k] < s + m) k++; return r.line[k]; },
   project(p, line, from, to) {
@@ -732,11 +786,11 @@ const nav = {
     N.off = 0; N.lost = false; N.last = hit.i;
     const a = r.line[hit.i], b = r.line[hit.i + 1], on = [a[0] + (b[0] - a[0]) * hit.t, a[1] + (b[1] - a[1]) * hit.t], h = this.bearing(on, this.ahead(r, hit.i, hit.t, 15)); if (h !== null) N.heading = h;
     const along = r.at[hit.i] + hit.t * (r.at[hit.i + 1] - r.at[hit.i]), total = r.at[n - 1], end = { lon: r.line[n - 1][0], lat: r.line[n - 1][1] };
-    N.left = this.left(r, along);
-    if (total - along < 12 || metersApart(p, end) < 12) { N.arrived = true; N.icon = 'flag'; N.text = LF('You have arrived at %@.', N.to); N.dist = N.warn = ''; this.say(N.text); draw(); this.look(); return; }
+    N.along = along; N.left = this.left(r, along);
+    if (total - along < 12 || metersApart(p, end) < 12) { N.arrived = true; N.icon = 'flag'; N.text = LF('You have arrived at %@.', N.to); N.dist = N.warn = ''; N.then = null; this.say(N.text); draw(); this.look(); return; }
     const next = r.words.find(s => s.at < n && r.at[s.at] > along + 3);
     if (next) {
-      const d = r.at[next.at] - along; N.icon = next.icon; N.text = next.text; N.dist = LF('In %@', distance(d));
+      const d = r.at[next.at] - along; N.icon = next.icon; N.text = next.text; N.dist = distance(d); N.then = this.then(r, next.id);
       if (d <= 15 && N.near !== next.id) { N.near = N.far = next.id; this.say(next.text); } else if (d <= 50 && N.far !== next.id) { N.far = next.id; this.say(LF('In %@, %@', LF('%ld feet', Math.max(10, Math.round(d * 3.28084 / 10) * 10)), next.text)); }
     }
     N.warn = '';
@@ -777,13 +831,21 @@ const nav = {
   }
 };
 document.addEventListener('visibilitychange', () => { if (S.nav && !document.hidden) nav.awake(); });
+/** Large at the top: what to do next, then a steep part or a raised curb ahead, or else what comes after it. */
+function navHead() {
+  const N = S.nav, list = (cls, ic, t) => '<button class="then ' + cls + '" data-do="steps" aria-label="' + esc(t + '. ' + L('Steps')) + '">' + icon(ic) + '<span class="grow">' + esc(t) + '</span>' + icon('list') + '</button>';
+  const big = N.lost ? icon('warn') : N.icon === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg class="i" ') : icon(N.icon);
+  return '<div class="next"><div class="now">' + big + '<div class="grow" role="status">' + (N.lost ? '<p class="say">' + esc(L('You are off the route')) + '</p>' : (N.dist ? '<p class="dist">' + esc(N.dist) + '</p>' : '') + '<p class="say">' + esc(N.text) + '</p>') + '</div></div>' +
+    (N.lost ? '<div class="again"><button class="btn m" data-do="reroute">' + esc(L('New route from here')) + '</button></div>' : N.trouble ? '<p class="then alert">' + icon('warn') + '<span class="grow">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</span></p>' :
+      N.arrived ? '' : N.waiting ? '<p class="then">' + icon('here') + '<span class="grow">' + esc(L('Waiting for your location...')) + '</span></p>' : N.warn ? list('alert', 'warn', N.warn) : N.then ? list('', N.then.icon, LF('Then: %@', N.then.text)) : '') + '</div>';
+}
+/** Where there is no room over the map (a wide screen, a phone on its side) both parts stand in the panel. */
+const beside = () => wide() || innerHeight <= 480;
 VIEWS.nav = p => {
-  const N = S.nav; p.className = 'card';
-  p.innerHTML = '<div class="nav"><div class="row" style="align-items:flex-start;gap:12px"><span class="turn"' + (N.lost ? ' style="color:var(--caution)"' : '') + '>' + (N.lost ? icon('warn') : N.icon === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg width="34" height="33" ') : icon(N.icon)) + '</span><div class="grow" role="status">' + (N.lost ? '<p class="say">' + esc(L('You are off the route')) + '</p>' : (N.dist ? '<p class="dist">' + esc(N.dist) + '</p>' : '') + '<p class="say">' + esc(N.text) + '</p>') + '</div>' +
-    '<button data-do="voice" aria-label="' + esc(L(N.voice ? 'Turn voice off' : 'Turn voice on')) + '" style="width:44px;height:44px;display:grid;place-items:center;color:var(--navy)">' + icon(N.voice ? 'speak' : 'mute') + '</button></div>' + (N.warn && !N.lost ? '<p class="alert">' + icon('warn') + '<span>' + esc(N.warn) + '</span></p>' : '') +
-    (N.trouble ? '<p class="small warn">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</p>' : N.waiting && !N.arrived ? '<p class="small quiet">' + esc(L('Waiting for your location...')) + '</p>' : '') +
-    (N.lost ? '<button class="btn main m" data-do="reroute">' + esc(L('New route from here')) + '</button>' : '') + '<div class="row foot">' + (N.arrived || N.lost ? '' : '<span class="left">' + esc(N.left) + '</span>') + '<div class="row">' + (N.arrived ? '<button class="btn m" data-do="goBack">' + esc(L('Way back')) + '</button>' : '') + '<button class="btn m" data-do="north" aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '">' + icon(N.north ? 'north' : 'compass') + '</button><button class="btn m" data-do="follow" aria-label="' + esc(L('Follow my location')) + '">' + solid('here') + '</button><button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div></div>' +
-    (N.at ? '<button class="link send" data-do="sendSpot">' + icon('share') + esc(L('Send where I am')) + '</button>' : '') + '</div>';
+  const N = S.nav, tool = (d, ic, t, more) => '<button data-do="' + d + '"' + (more || '') + '>' + ic + '<span>' + esc(L(t)) + '</span></button>'; p.className = 'card guide' + (beside() ? ' beside' : '');
+  p.innerHTML = (beside() ? navHead() : '') + '<div class="foot"><div class="row"><div class="left">' + (N.arrived || N.lost ? '' : '<b>' + esc(N.left.time) + '</b><span>' + esc(N.left.way) + '</span>') + '</div>' + (N.arrived ? '<button class="btn m" data-do="goBack">' + esc(L('Way back')) + '</button>' : '') + '<button class="btn m ' + (N.arrived ? 'main' : 'end') + '" data-do="endNav">' + esc(L(N.arrived ? 'Done' : 'End')) + '</button></div>' +
+    '<div class="aids">' + tool('voice', icon(N.voice ? 'speak' : 'mute'), N.voice ? 'Voice on' : 'Voice off', ' aria-label="' + esc(L(N.voice ? 'Turn voice off' : 'Turn voice on')) + '"') +
+    tool('north', icon(N.north ? 'north' : 'compass'), N.north ? 'North up' : 'Map turns', ' aria-label="' + esc(L(N.north ? 'Map: north up' : 'Map: the way you are going')) + '"') + tool('follow', solid('here'), 'Follow me') + (N.at ? tool('sendSpot', icon('share'), 'Send my spot') : '') + '</div></div>';
 };
 
 /* ---------- on the home screen like an app, and without a connection ---------- */
@@ -870,7 +932,7 @@ function about() {
     '<section>' + fold('How slopes are measured', p('Each short piece of sidewalk gets its slope from the ground points of USGS lidar surveys, mostly flown in 2018 and 2023, fitted along the line. About 70% of sidewalks and paths use the lidar points themselves; the rest use the 1 m elevation models USGS made from them. About 30 miles of streets were built after the surveys, so their slope is not known yet.'), p('Under the ADA, a slope under 2% is level and 8.3% (1:12) is the steepest a ramp may be.'), p('How far to trust them: the sidewalks and paths were compared with a separate survey flown in 2011. Where the ground has stayed the same, 90% of the slopes agree within 1 percentage point and 98% within 2, and 99% of the pieces shown as steeper than 8.3% came out steeper than 7% there too. They have not been checked against measurements on the ground yet.'), p('On most bridges the slope comes from lidar points on the bridge itself. Where there are not enough of them, and where a path passes under a bridge, it comes from the ground on both sides instead.')) +
       fold('Where the sidewalks come from', p('OpenStreetMap has about 1,700 miles of sidewalks drawn here. For most other streets the map adds them itself: about 750 miles where OpenStreetMap only records that a street has one, and about 7,400 miles found in USGS lidar surveys of 2011 and 2018 and in public air photos of 2020, 2022 and 2024. The surveys show the shape and brightness of the edges of a street, the photos what lies beside it. These are called likely, because nobody has confirmed them yet.'), p('How far to trust them: where OpenStreetMap records which sides of a street have a sidewalk, 99 of 100 miles the map adds are right, and it finds 93 of 100 miles that are there. About 9 of 10 sidewalks came out within 6 feet of where they are drawn. Of 48 random places looked at in aerial photos, 42 were on a sidewalk, 1 was not and 5 were hard to tell.'), p('Where no sidewalk was seen, the map follows the street and says so. Crossings are added from corner to corner where sidewalks meet a street. Streets may have changed since the surveys and photos.')) +
       fold('Crossings and curb ramps', p('Zoom in to see a ring at each mapped crossing: green where OpenStreetMap records a curb ramp or a level curb, dashed green where a ramp is likely, red where a raised curb is recorded, gray where nothing is known. About one crossing in forty has its curb recorded so far.'), p('A ramp is called likely where nearly all crossings of the same kind have one: with walk signals, with a marked crosswalk, with yellow warning pads, recorded or seen in air photos, or in an area built after 1985. In a check against the corner lists of three cities, both corners had a ramp at 1,639 of 1,682 such crossings.')) +
-      fold('Guidance', p('Times are estimates: about 2.2 mph on level ground, and slower on slopes, up or down, for a chair pushed by hand, less than half of that speed at 8%. Waiting at signals and resting are not included.') + p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.') + p('While you are guided, Send where I am makes a link with the spot where you are and the time. Whoever gets it sees that spot on the map.')) +
+      fold('Guidance', p('Times are estimates: about 2.2 mph on level ground, and slower on slopes, up or down, for a chair pushed by hand, less than half of that speed at 8%. Waiting at signals and resting are not included.') + p('Press Start on a route to be guided along it. The map follows your location, shows the next step, and warns you about steep stretches and raised curbs just ahead, out loud if you like. It works while this page is open.') + p('While you are guided, Send my spot makes a link with the spot where you are and the time. Whoever gets it sees that spot on the map.')) +
       (TOGETHER || APPLE || wide() && !installer ? '' : fold('Put the map on your home screen', p('It opens like an app, full screen.'), installer ? '<button class="btn m main" data-do="install">' + esc(L('Install')) + '</button>' : p('In Chrome, open the menu with the three dots and choose Add to Home screen.'))) +
       (OFFLINE ? fold('Use it without a connection', p('The parts of the map you have looked at open without a connection too. To have all 34 cities on this device, save the whole map once.'), '<div id="whole">' + wholeSays() + '</div>') : '') +
       fold('Data', p('Sidewalks, paths and crossings © OpenStreetMap contributors, available under the Open Database License.'), '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>', p('Ground heights from the USGS 3D Elevation Program (public domain).'), p('Air photos from the USDA National Agriculture Imagery Program (public domain).'), p('Bus lines at the stops from the Orange County Transportation Authority, November 2026.')) +
@@ -935,13 +997,13 @@ const DO = {
   cancelPick() { const R = S.route; R.pick = null; if (!R.from && !R.to || !R.to && !R.r) { DO.closeRoute(); return; } if (R.r) draw(); else find(); },
   pickOnMap(k) { S.route.pick = k; draw(); },                    // the old one stays until the map is clicked
   saveTo() { const t = S.route.to; savePlace(t, t.name); },
-  steps() { const w = S.route.r.words; sheet(L('Steps'), '<div class="list">' + w.map(s => item('step', s.id, stepIcon(s.icon), s.text, s.detail, s.warn ? 'warn' : '')).join('') + '<p class="note">' + esc(L('Tap a step to see where it starts on the map. Street names come from the nearest named street, so check signs as you go.')) + '</p></div>'); },
-  step(v) { const s = S.route.r.words[+v]; $('sheet').close(); scrub(s.at); const [x, y] = S.route.r.line[s.at]; M.go(x, y, { zoom: Math.max(16, M.map.getZoom()) }); },
+  steps() { sheet(L('Steps'), stepList()); const h = $('s-here'); if (h) h.scrollIntoView({ block: 'center' }); },
+  step(v) { const s = S.route.r.words[+v]; $('sheet').close(); if (S.nav) S.nav.follow = false; scrub(s.at); const [x, y] = S.route.r.line[s.at]; M.go(x, y, { zoom: Math.max(16, M.map.getZoom()) }); },
   play() { if (S.route.playing) stopPlay(true); else startPlay(); },
   tall() { S.route.tall = !S.route.tall; draw(); }, showAll() { stopPlay(); S.route.only = false; draw(); },
-  startNav() { nav.start(); }, endNav() { nav.stop(); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
+  startNav() { nav.start(); }, endNav() { nav.stop(); S.route.scrub = null; M.showDot(null); draw(); M.map.easeTo({ bearing: 0, duration: 0 }); M.fitRoute(); },
   voice() { S.nav.voice = !S.nav.voice; keep.set('iam-voice', S.nav.voice ? '1' : '0'); if (!S.nav.voice && window.speechSynthesis) speechSynthesis.cancel(); draw(); },
-  north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; nav.look(true); },
+  north() { S.nav.north = !S.nav.north; keep.set('iam-north', S.nav.north ? '1' : '0'); S.nav.follow = true; draw(); nav.look(); }, follow() { S.nav.follow = true; S.route.scrub = null; M.showDot(null); nav.look(true); },
   nearHit(i) { const p = S.route.near[+i]; stopPlay(true); M.showMark(p, nearSays(p), NEAR[p.kind][0]); draw();
     const b = S.route.to; M.fit([Math.min(p.lon, b.lon), Math.min(p.lat, b.lat), Math.max(p.lon, b.lon), Math.max(p.lat, b.lat)], { more: 78, duration: 700 }); },     // the destination too, so it is clear where the place is from there
   share() {
@@ -1026,6 +1088,6 @@ function words() { $('credit').innerHTML = '© <a href="https://www.openstreetma
   }
 })();
 new ResizeObserver(() => { measure(); if ($('graph')) graph(); }).observe($('panel'));
-addEventListener('resize', () => { words(); measure(); });
+addEventListener('resize', () => { words(); if (shown === 'nav') draw(); else measure(); });
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { const k = innerHeight - visualViewport.height; document.documentElement.style.setProperty('--kb', k > 120 ? k + 'px' : '0px'); });
 $('panel').addEventListener('wheel', e => { const s = e.target.closest('.short'); if (s && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
