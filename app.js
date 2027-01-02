@@ -299,7 +299,7 @@ VIEWS.route = p => {
   else if (bad) ;                                 // the box above says it all
   else if (r) {
     if (inputs) h += '<p style="font-size:15px"><b>' + esc(distance(r.meters)) + '</b> <span class="quiet">· ' + esc(howLong(minutes(r))) + '</span></p>';
-    h += numbers(r) + '<div class="pair three"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button>' + playButton('wide') + '<button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
+    h += numbers(r) + heed(r) + '<div class="pair three"><button class="btn wide" data-do="steps">' + icon('list') + esc(L('Steps')) + '</button>' + playButton('wide') + '<button class="btn main wide" data-do="startNav">' + solid('go') + esc(L('action.start')) + '</button></div>';
     if (r.kind !== 'within') h += '<p class="small warn" role="status">' + esc(R.status) + '</p>';
     h += wayBack(r) + otherWay(R) + graphHTML(r) + summary(r) + '<p class="tiny quiet row" style="align-items:flex-start;gap:7px">' + icon('info') + '<span>' + esc(L('Slopes are estimated from USGS lidar, not measured on the ground. Real slopes can differ, so check before you go.')) + '</span></p>';
   } else {
@@ -363,6 +363,13 @@ function numbers(r) {
   return '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(LF('%ld ft', Math.round(r.climb * 3.28084)), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
 }
 const GATE_SAYS = { 2: 'passes a private gate that may be locked', 3: 'passes a gate that may be closed', 4: 'changes level: elevator likely, not confirmed' };
+/** What can stop a person on the way altogether stands over the buttons, not under the graph. */
+function heed(r) {
+  const row = t => '<p class="heed">' + icon('warn') + '<span>' + esc(t) + '</span></p>'; let h = '';
+  if (r.lifts) h += row(r.lifts === 1 ? L('Changes level at one place. An elevator is likely there, not confirmed.') : LF('Changes level at %ld places. Elevators are likely there, not confirmed.', r.lifts));
+  if (r.locked) h += row(r.locked === 1 ? L('Goes through a gate marked private. It may be locked.') : LF('Goes through %ld gates marked private. They may be locked.', r.locked));
+  return h;
+}
 function summary(r) {
   const from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:13.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
   let h = '';
@@ -370,9 +377,7 @@ function summary(r) {
   for (const e of r.ends || []) if (e.meters > 100) h += line(LF(e.start ? 'No path is mapped for the first %@ from %@.' : 'No path is mapped for the last %@ to %@.', distance(e.meters), e.name), true);
   if (r.trail >= 3) h += line(LF('%@ of this route is on an unpaved path or trail. It may be hard or impossible to roll on.', distance(r.trail)), true);
   if (r.golf >= 3) h += line(LF('%@ of this route is on a golf cart path. It may not be open to the public.', distance(r.golf)), true);
-  if (r.locked) h += line(r.locked === 1 ? L('Goes through a gate marked private. It may be locked.') : LF('Goes through %ld gates marked private. They may be locked.', r.locked), true);
   if (r.gates) h += line(r.gates === 1 ? L('Goes through a gate. It may be closed.') : LF('Goes through %ld gates. They may be closed.', r.gates), true);
-  if (r.lifts) h += line(r.lifts === 1 ? L('Changes level at one place. An elevator is likely there, not confirmed.') : LF('Changes level at %ld places. Elevators are likely there, not confirmed.', r.lifts), true);
   if (r.noWalk > 15) h += line(LF('%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.', distance(r.noWalk)), true);
   if (r.beside > 40) h += line(LF('%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.', distance(r.beside)), true);
   if (r.bare) h += line(r.bare === 1 ? L('Crosses a wide street where the map has no signal, stop sign or crosswalk. Cars may not stop there.') : LF('Crosses wide streets %ld times where the map has no signal, stop sign or crosswalk. Cars may not stop there.', r.bare), true);

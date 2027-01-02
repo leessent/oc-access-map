@@ -75,7 +75,7 @@ maplibregl.addProtocol('photo', async (p, stop) => {
   const r = await fetch(PHOTOS + z + '/' + x + '/' + y + '.webp', o); if (!r.ok) throw new Error('photo ' + r.status);
   return { data: await r.arrayBuffer() };
 });
-const PHOTO = { text: '#ffffff', halo: 'rgba(16,26,38,.82)', veil: '#0f1a26', veilOpacity: .42 };
+const PHOTO = { text: '#ffffff', halo: 'rgba(16,26,38,.82)', veil: '#0f1a26', veilOpacity: .42, sea: '#1b4058' };
 const POI = { food: '#e8833a', shop: '#d39a1d', park: '#4e9a51', school: '#8a7a5c', health: '#d9566c', bank: '#6b7a8c', center: '#d39a1d', other: '#7c8a99' };
 const labelLayers = () => [
   { id: 'streetnames', type: 'symbol', source: 'base', 'source-layer': 'name', minzoom: 12.4,
@@ -122,9 +122,9 @@ function pictures(map) {
     g.beginPath(); g.arc(10, 10, 8.6, 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#fff'; g.stroke();
     g.translate(4, 4); g.lineWidth = 1.3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); GLYPH[k](g); g.stroke(); if (k === 'park' || k === 'other') { g.fillStyle = '#fff'; g.fill(); }
   }));
-  CURB_COLOR.forEach((color, c) => add('ring-' + c, drawn(24, 24, g => {
+  for (const edge of [0, 2]) CURB_COLOR.forEach((color, c) => add((edge ? 'ringw-' : 'ring-') + c, drawn(24, 24, g => {
     const r = c ? 8 : 5, w = c ? 3.5 : 2, step = 2 * Math.PI * (r - w / 2) / 10;
-    g.beginPath(); g.arc(12, 12, r, 0, 7); g.fillStyle = '#fff'; g.fill();
+    g.beginPath(); g.arc(12, 12, r + edge, 0, 7); g.fillStyle = '#fff'; g.fill();
     g.lineWidth = w; g.strokeStyle = color; g.setLineDash(c >= 6 ? [step * .6, step * .4] : []); g.beginPath(); g.arc(12, 12, r - w / 2, 0, 2 * Math.PI); g.stroke();
   })));
   add('tap-ring', drawn(44, 44, g => { for (const [c, w] of [['#fff', 7], [NAVY, 3.5]]) { g.beginPath(); g.arc(22, 22, 16, 0, 7); g.lineWidth = w; g.strokeStyle = c; g.stroke(); } }));
@@ -220,6 +220,7 @@ class AccessMap {
       ...baseLayers(),
       { id: 'photo', type: 'raster', source: 'photo', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } },
       { id: 'close', type: 'raster', source: 'close', minzoom: 15, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } },
+      { id: 'photo-sea', type: 'fill', source: 'base', 'source-layer': 'water', maxzoom: 13.5, layout: { visibility: 'none' }, paint: { 'fill-color': PHOTO.sea, 'fill-opacity': zoomed(12, 1, 13.5, 0) } },      // the photos end in steps off the coast: from far away one calm sea over them
       { id: 'overview', type: 'raster', source: 'ov', maxzoom: 11.5, paint: { 'raster-fade-duration': 0, 'raster-opacity': zoomed(10.95, .95, 11.5, 0) } },
       { id: 'far', type: 'line', source: 'far', 'source-layer': 'far', maxzoom: 13.7, layout: round, paint: { 'line-color': this.farColors(ramp), 'line-width': zoomed(11, .85, 12, 1.15, 13, 1.35), 'line-opacity': zoomed(13.3, 1, 13.7, 0) } },
       line('under', ['any', ['<=', ['get', 'b'], 21], ['all', ['>=', ['get', 'b'], 24], ['<=', ['get', 'b'], 44]]], { 'line-color': '#fff', 'line-opacity': .9, 'line-width': zoomed(13, this.edge(1.9, 1.3), 15, this.edge(4, 2.8), 17.5, this.edge(8, 5)) }, { ...round, visibility: 'none' }),      // on a photo: a white edge
@@ -280,9 +281,12 @@ class AccessMap {
     this.photo = on;
     this.ready.then(() => {
       const m = this.map, was = this.drawnLook = this.drawnLook || {}, put = (id, k, v) => { const key = id + '|' + k; if (!(key in was)) was[key] = m.getPaintProperty(id, k); m.setPaintProperty(id, k, this.photo ? v : was[key]); };
-      for (const id of ['photo', 'close', 'under']) m.setLayoutProperty(id, 'visibility', this.photo ? 'visible' : 'none');
+      for (const id of ['photo', 'close', 'under', 'photo-sea']) m.setLayoutProperty(id, 'visibility', this.photo ? 'visible' : 'none');
       for (const { id } of labelLayers()) { put(id, 'text-color', PHOTO.text); put(id, 'text-halo-color', PHOTO.halo); }
       for (const id of ['faded', 'veil']) { put(id, 'fill-color', PHOTO.veil); put(id, 'fill-opacity', PHOTO.veilOpacity); }
+      put('water', 'fill-color', PHOTO.sea);                                                       // where a photo of the sea is missing
+      put('way', 'line-color', ['match', ['get', 'c'], '#203f8c', '#ffffff', ['get', 'c']]);      // navy is lost on a dark photo
+      m.setLayoutProperty('rings', 'icon-image', ['concat', this.photo ? 'ringw-' : 'ring-', ['get', 'c']]);
     });
   }
   /** Every city at once, from one picture that holds slopes, not colors, so it can be made for any limit. */
