@@ -362,6 +362,7 @@ function numbers(r) {
   const stat = (v, k) => '<div><b>' + esc(v) + '</b><span>' + esc(L(k)) + '</span></div>';
   return '<div class="stats">' + stat(percent(r.up), 'Steepest up') + stat(percent(r.down), 'Steepest down') + stat(LF('%ld ft', Math.round(r.climb * 3.28084)), 'Total climb') + stat(r.crossings, 'Crossings') + '</div>';
 }
+const GATE_SAYS = { 2: 'passes a private gate that may be locked', 3: 'passes a gate that may be closed', 4: 'changes level: elevator likely, not confirmed' };
 function summary(r) {
   const from = r.fromPoints + r.fromModel, model = from > 0 ? Math.round(100 * r.fromModel / from) : 0, line = (t, warn) => '<p class="small ' + (warn ? 'warn' : 'quiet') + '" style="font-size:13.5px">' + esc(t) + '</p>', curbs = curbText(r.curbs);
   let h = '';
@@ -371,6 +372,7 @@ function summary(r) {
   if (r.golf >= 3) h += line(LF('%@ of this route is on a golf cart path. It may not be open to the public.', distance(r.golf)), true);
   if (r.locked) h += line(r.locked === 1 ? L('Goes through a gate marked private. It may be locked.') : LF('Goes through %ld gates marked private. They may be locked.', r.locked), true);
   if (r.gates) h += line(r.gates === 1 ? L('Goes through a gate. It may be closed.') : LF('Goes through %ld gates. They may be closed.', r.gates), true);
+  if (r.lifts) h += line(r.lifts === 1 ? L('Changes level at one place. An elevator is likely there, not confirmed.') : LF('Changes level at %ld places. Elevators are likely there, not confirmed.', r.lifts), true);
   if (r.noWalk > 15) h += line(LF('%@ of this route runs along streets where no sidewalk was seen. You may have to share the road with cars.', distance(r.noWalk)), true);
   if (r.beside > 40) h += line(LF('%@ of this route is on a street with a sidewalk beside it. The sidewalk is over your limits there or has a gap on the map, so look at it first.', distance(r.beside)), true);
   if (r.bare) h += line(r.bare === 1 ? L('Crosses a wide street where the map has no signal, stop sign or crosswalk. Cars may not stop there.') : LF('Crosses wide streets %ld times where the map has no signal, stop sign or crosswalk. Cars may not stop there.', r.bare), true);
@@ -485,8 +487,8 @@ function stepWords(r, to) {
     if (worst >= .02) detail += ' · ' + LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
     if (s.blank >= 15 || s.blank > s.meters / 2) detail += ' · ' + L(s.blank > s.meters * .9 ? 'slope not known' : 'slope not known in places');
     if (s.cat === 1) { raised = s.curb === 4; detail += ' · ' + L(raised ? 'raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'curb ramp recorded' : s.curb >= 6 ? 'curb ramp likely, not confirmed' : 'curb not recorded'); }
-    if (s.gate) detail += ' · ' + L(s.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed');
-    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || !!s.noStop || s.gate === 2 || s.cat === 4 || (s.cat === 2 && (s.walk === 3 || s.walk === 4)) };
+    if (s.gate) detail += ' · ' + L(GATE_SAYS[s.gate]);
+    return { id, icon: ic, text, detail, at: s.at, warn: worst >= .05 || raised || !!s.noStop || s.gate === 2 || s.gate === 4 || s.cat === 4 || (s.cat === 2 && (s.walk === 3 || s.walk === 4)) };
   });
 }
 /** The steps as the list shows them: what goes on straight along one street is one row, the crossings on the way are small rows in it.
@@ -501,7 +503,7 @@ function stepRows(r) {
       if (s.noStop) says.push(L('No signal or crosswalk on the map'));
       says.push(L(s.curb === 4 ? 'Raised curb, no ramp recorded' : s.curb >= 1 && s.curb <= 3 ? 'Curb ramp recorded' : s.curb >= 6 ? 'Curb ramp likely' : 'Curb not recorded'));
       if (worst >= .05) says.push(LF(s.up >= s.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst)));
-      if (s.gate) says.push(L(s.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed'));
+      if (s.gate) says.push(L(GATE_SAYS[s.gate]));
       rows.push(Object.assign(row, { title: s.name ? LF('Cross %@', s.name) : L('Cross the street'), detail: says.join(' · '), amber: row.warn || !s.curb })); return;
     }
     const plain = s.cat === 0 && s.kind === 0, me = [s.cat, s.name, s.kind, s.walk].join('|');
@@ -513,7 +515,7 @@ function stepRows(r) {
     const m = r.at[b.end] - r.at[b.at], worst = Math.max(b.up, b.down); b.detail = distance(m);
     if (worst >= .02) b.detail += ' · ' + LF(b.up >= b.down ? 'up to %@ uphill' : 'up to %@ downhill', percent(worst));
     if (b.blank >= 15 || b.blank > m / 2) b.detail += ' · ' + L(b.blank > m * .9 ? 'slope not known' : 'slope not known in places'); else if (worst < .02) b.detail += ' · ' + L('nearly level');
-    if (b.gate) b.detail += ' · ' + L(b.gate === 2 ? 'passes a private gate that may be locked' : 'passes a gate that may be closed');
+    if (b.gate) b.detail += ' · ' + L(GATE_SAYS[b.gate]);
   }
   return rows;
 }

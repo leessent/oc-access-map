@@ -157,8 +157,8 @@ const GAP = 9, TRAIL = 10, GOLF = 11;          // kinds: a street beside a mappe
    sidewalk of its own (kind 9): its size, 0 small, 1 medium, 2 wide. On a driveway or a short connection (5, 6): 1 between the sidewalk and the middle of
    the street, which is not drawn. */
 const NOTE = { recorded: 1, likely: 2, bare: 3 }, SIDEWALK = { unknown: 0, recorded: 1, likely: 2, none: 3 }, THIN = 12;      // THIN: only for drawing, a street where no sidewalk was seen
-/* a gate or another barrier on the way: a stile, a turnstile or one recorded as no way for wheelchairs; one marked private; a gate or a chain nobody says more about. How many meters a route goes round to avoid it */
-const GATE = { none: 1, locked: 2, closed: 3 }, GATE_COST = [0, 0, 1000, 80];
+/* a gate or another barrier on the way: a stile, a turnstile or one recorded as no way for wheelchairs; one marked private; a gate or a chain nobody says more about; a short link to another level where an elevator is likely. How many meters a route goes round to avoid it */
+const GATE = { none: 1, locked: 2, closed: 3, lift: 4 }, GATE_COST = [0, 0, 1000, 80, 300];
 /* where the slope of a piece comes from: 0 to 4 and 6 the laser surveys (SOURCE in app.js), 7 the street beside an added sidewalk, 5 nowhere yet: the street is newer than the survey. Its slope is 0 in the data;
    it is drawn gray (BLANK, only for drawing), and a route takes it as if it were half as long again, for nobody knows how steep it is. */
 const UNMEASURED = 5, BLANK = 13, BLANK_FACTOR = 1.5;
@@ -766,7 +766,7 @@ class Graph {
 
   result(p, kind, o) {
     const { up: myUp, down: myDown } = o.own || { up: o.maxUp, down: o.maxDown }, n = p.nodes.length, r = {
-      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0, noWalk: 0, unsure: 0, beside: 0, found: 0, bare: 0, blank: 0, gates: 0, locked: 0, gateAt: [],
+      kind, line: this.line(p.nodes), gaps: [], up: 0, down: 0, climb: 0, steepMeters: 0, steepest: 0, crossings: 0, unmarked: 0, steepSpots: 0, steepestSpot: 0, steepestSpotUp: true, fromPoints: 0, fromModel: 0, trail: 0, golf: 0, noWalk: 0, unsure: 0, beside: 0, found: 0, bare: 0, blank: 0, gates: 0, locked: 0, lifts: 0, gateAt: [],
       meters: 0, at: new Float64Array(n), height: new Float32Array(n), slope: new Float32Array(n), kinds: new Uint8Array(n - 1), walks: new Uint8Array(n - 1), blanks: new Uint8Array(n - 1)
     };
     r.height[0] = this.height[p.nodes[0]];
@@ -776,7 +776,7 @@ class Graph {
       before = r.kinds[k] = kd; r.walks[k] = this.walk[e];
       if (Math.abs(along) > (along > 0 ? myUp : myDown)) { r.steepSpots++; if (Math.abs(along) > r.steepestSpot) { r.steepestSpot = Math.abs(along); r.steepestSpotUp = along > 0; } }
       r.meters += len;
-      if (k < n - 2) { const t = this.gate[p.nodes[k + 1]]; if (t === GATE.locked) r.locked++; else if (t === GATE.closed) r.gates++; if (t) r.gateAt.push([k + 1, t]); }
+      if (k < n - 2) { const t = this.gate[p.nodes[k + 1]]; if (t === GATE.locked) r.locked++; else if (t === GATE.closed) r.gates++; else if (t === GATE.lift) r.lifts++; if (t) r.gateAt.push([k + 1, t]); }
       if (kd === TRAIL) r.trail += len; else if (kd === GOLF) r.golf += len; else if (kd === GAP) r.beside += len; else if (kd === STREET) { if (this.walk[e] === SIDEWALK.none) r.noWalk += len; else if (this.walk[e] === SIDEWALK.unknown) r.unsure += len; }
       if (e >= this.firstUnmarked) r.unmarked++; else if (this.src[e] === UNMEASURED) { r.blank += len; r.blanks[k] = 1; } else if (this.src[e] <= 1 || this.src[e] === 4 || this.src[e] >= 6) r.fromPoints += len; else if (this.src[e] <= 3) r.fromModel += len;
       r.up = Math.max(r.up, s); r.down = Math.max(r.down, -s);
@@ -1168,7 +1168,7 @@ async function stepsOf(r, squares, ids) {
     const s = { cat: l.cat, name: l.name, turn, first: index === 0, head: Math.floor(((startBearing(l) + 22.5) % 360) / 45) % 8, kind: main, meters: len(l), up, down, blank, at: l.first };
     if (l.cat === CROSS) { s.curb = curbOn(squares, r.line, l.first, l.last + 1, 4); s.noStop = pieces.slice(l.first, l.last + 1).some(p => p.kind === CROSSING && (p.walk & 3) === NOTE.bare); }
     if (l.cat === ROAD) { s.walk = walkOf(byWalk, s.meters, beside); if (s.walk === 4) s.bare = byWalk[3]; }
-    for (const [i, t] of r.gateAt) if (i > l.first && i <= l.last + 1 && s.gate !== GATE.locked) s.gate = t;
+    for (const [i, t] of r.gateAt) if (i > l.first && i <= l.last + 1 && s.gate !== GATE.lift && (s.gate !== GATE.locked || t === GATE.lift)) s.gate = t;
     return s;
   });
   steps.push({ arrive: true, at: n - 1, meters: 0, up: 0, down: 0 });
