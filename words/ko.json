@@ -352,7 +352,7 @@
 "The connection was lost. Press again to go on where it stopped.":"연결이 끊겼습니다. 다시 누르면 이어서 저장합니다.",
 "The destination is not in the area this map covers in Orange County, California.":"도착지가 이 지도에 있는 캘리포니아 오렌지 카운티 지역 안에 없습니다.",
 "The destination is outside the map area. This map covers 34 cities and nearby communities in Orange County, California.":"도착지가 지도 범위 밖에 있습니다. 이 지도는 캘리포니아주 오렌지 카운티의 34개 도시와 주변 마을을 다룹니다.",
-"The gentlest way is %@ long. %@ of it is too steep, up to %@.":"가장 완만한 길은 %1$@입니다. 그중 %2$@가 너무 가파르고, 최대 %3$@입니다.",
+"The gentlest way is %@ long. %@ of it is too steep, up to %@.":"가장 완만한 길은 %1$@입니다. 그중 %2$@ 구간이 너무 가파르고, 최대 %3$@입니다.",
 "The map could not be loaded":"지도를 불러오지 못했습니다",
 "The map data could not be loaded. Check your connection and try again.":"지도 자료를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 보세요.",
 "The map has no signal, stop sign or crosswalk here, so cars may not stop. A crossing with a signal is safer.":"지도에 신호등, 정지 표지판, 횡단보도가 없는 곳이라 차가 멈추지 않을 수 있습니다. 신호등이 있는 곳에서 건너는 것이 더 안전합니다.",
@@ -471,5 +471,6 @@
 "up to %@ downhill":"최대 내리막 %@",
 "up to %@ uphill":"최대 오르막 %@",
 "west":"서",
-"within the ADA limit for a level landing":"평평한 참에 대한 ADA 한도 이내"
+"within the ADA limit for a level landing":"평평한 참에 대한 ADA 한도 이내",
+"The route you had stays on the map.":"원래 경로는 지도에 그대로 있습니다."
 }

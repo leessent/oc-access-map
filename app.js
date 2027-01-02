@@ -445,6 +445,11 @@ async function find(o) {
   try { got_ = await finder.ask('route', { ...trip, extra: R.extra }); } catch (e) { got_ = { failed: true }; }
   if (!still()) return;
   const r = got_.route || null;
+  if (S.nav && (!r || r.kind === 'gentlest')) {                            // no way within the limits from here: the old route stays
+    const why = refusal({ ...R, r, busy: false, problem: got_.failed ? 'failed' : got_.problem === 'none' && trip.avoidStreets ? 'street' : got_.problem || 'none' });
+    R.busy = false; if (S.nav.was) R.from = S.nav.was; S.nav.was = null; M.showEnds(R.from, R.to);
+    nav.refuse(L(why.title) + (r ? (LANG === 'zh-Hans' ? '。' : '. ') + why.text : '')); return;
+  }
   R.busy = false; R.r = r;
   if (r) { dressed(r); R.editing = R.editing && !!(o && o.stay); R.status = statusOf(r); }          // folded again, unless a slider is being moved
   else { R.problem = got_.failed ? 'failed' : got_.problem === 'none' && trip.avoidStreets ? 'street' : got_.problem || 'none'; R.apart = got_.apart || 0; R.status = ''; }
@@ -765,8 +770,10 @@ const nav = {
   },
   async awake() { try { this.lock = await navigator.wakeLock.request('screen'); } catch (e) { this.lock = null; } },
   load(r) {
-    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', then: this.then(r, 0), warn: '', left: this.left(r), along: 0, at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
+    Object.assign(S.nav, { r, last: 0, off: 0, lost: false, no: '', was: null, far: -1, near: -1, curb: -1, steep: 0, over: 0, waiting: true, icon: r.words[0].icon, text: r.words[0].text, dist: '', then: this.then(r, 0), warn: '', left: this.left(r), along: 0, at: null, heading: this.bearing(r.line[0], this.ahead(r, 0, 0, 15)) || 0 });
   },
+  /** Asked for a new route, but there is none to guide along: says why, and the old route stays. */
+  refuse(why) { if (!S.nav.lost) return; S.nav.no = why; this.say([why, L('The route you had stays on the map.')].map(t => /[.。]$/.test(t) ? t : t + (LANG === 'zh-Hans' ? '。' : '.')).join(' ')); draw(); },
   replace(r) { this.load(r); this.say(L('New route found.')); draw(); this.look(true); },
   stop() { if (this.watch !== undefined) navigator.geolocation.clearWatch(this.watch); this.watch = undefined; if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (window.speechSynthesis) speechSynthesis.cancel(); S.nav = null; },
   /** What comes after step i, unless that is only the same street going on. */
@@ -793,7 +800,7 @@ const nav = {
       if (++N.off >= 3 && !N.lost) { N.lost = true; N.warn = ''; this.say(L('You are off the route.')); draw(); }
       this.look(); return;
     }
-    N.off = 0; N.lost = false; N.last = hit.i;
+    N.off = 0; N.lost = false; N.no = ''; N.last = hit.i;
     const a = r.line[hit.i], b = r.line[hit.i + 1], on = [a[0] + (b[0] - a[0]) * hit.t, a[1] + (b[1] - a[1]) * hit.t], h = this.bearing(on, this.ahead(r, hit.i, hit.t, 15)); if (h !== null) N.heading = h;
     const along = r.at[hit.i] + hit.t * (r.at[hit.i + 1] - r.at[hit.i]), total = r.at[n - 1], end = { lon: r.line[n - 1][0], lat: r.line[n - 1][1] };
     N.along = along; N.left = this.left(r, along);
@@ -846,7 +853,7 @@ function navHead() {
   const N = S.nav, list = (cls, ic, t) => '<button class="then ' + cls + '" data-do="steps" aria-label="' + esc(t + '. ' + L('Steps')) + '">' + icon(ic) + '<span class="grow">' + esc(t) + '</span>' + icon('list') + '</button>';
   const big = N.lost ? icon('warn') : N.icon === 'chair' ? chair(S.chair === 'power').replace('<svg ', '<svg class="i" ') : icon(N.icon);
   return '<div class="next"><div class="now">' + big + '<div class="grow" role="status">' + (N.lost ? '<p class="say">' + esc(L('You are off the route')) + '</p>' : (N.dist ? '<p class="dist">' + esc(N.dist) + '</p>' : '') + '<p class="say">' + esc(N.text) + '</p>') + '</div></div>' +
-    (N.lost ? '<div class="again"><button class="btn m" data-do="reroute">' + esc(L('New route from here')) + '</button></div>' : N.trouble ? '<p class="then alert">' + icon('warn') + '<span class="grow">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</span></p>' :
+    (N.lost ? '<div class="again"><button class="btn m" data-do="reroute">' + esc(L('New route from here')) + '</button></div>' + (N.no ? '<p class="then alert" role="alert">' + icon('warn') + '<span class="grow">' + esc(N.no) + '<br>' + esc(L('The route you had stays on the map.')) + '</span></p>' : '') : N.trouble ? '<p class="then alert">' + icon('warn') + '<span class="grow">' + esc(N.trouble) + (EMBED ? ' <a href="' + FULL + '" target="_blank" rel="noopener">' + esc(L('Open the full map')) + '</a>' : '') + '</span></p>' :
       N.arrived ? '' : N.waiting ? '<p class="then">' + icon('here') + '<span class="grow">' + esc(L('Waiting for your location...')) + '</span></p>' : N.warn ? list('alert', 'warn', N.warn) : N.then ? list('', N.then.icon, LF('Then: %@', N.then.text)) : '') + '</div>';
 }
 /** Where there is no room over the map (a wide screen, a phone on its side) both parts stand in the panel. */
@@ -1046,7 +1053,7 @@ const DO = {
     R.other = { r: R.r, extra: R.extra }; R.r = o.r; R.extra = o.extra; R.status = statusOf(R.r);
     stopPlay(); R.scrub = null; R.only = false; M.showDot(null); M.showRoute(R.r, S.up, S.down); draw(); M.fitRoute();
   },
-  async reroute() { try { const p = await here(); if (S.nav && S.route) { S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find({ same: true }); } } catch (e) { toast(String(e)); } },
+  async reroute() { try { const p = await here(); if (S.nav && S.route) { S.nav.was = S.nav.was || S.route.from; S.nav.no = ''; S.route.from = { name: L('My location'), lat: p.lat, lon: p.lon }; find({ same: true }); } } catch (e) { toast(String(e)); } },
   closeReach() { reached++; S.reach = null; M.showReach(null); M.showPerson(null); draw(); }, miles(v) { S.reach.miles = +v; reach(); },
   reachStart() { choose('here', 'Start', p => openReach(p)); }, reachPick() { S.reach.pick = true; S.reach.message = ''; draw(); }, reachKeep() { S.reach.pick = false; S.reach.message = ''; draw(); },
   places(k) { const l = reachable(k), t = k ? REACH.find(x => x[0] === k)[1] : 'All places'; DO.list = l; sheet(L(t), '<div class="list">' + l.slice(0, 400).map((q, i) => item('reachGo', i, '', q.name, distance(q.meters) + ' · ' + L(KIND[q.kind] || 'Place') + wheels(q))).join('') + '</div>'); },
